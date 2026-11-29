@@ -140,7 +140,7 @@ class VoiceSys {
     if (!e || !ctx || Sound.muted) return null;
     if (o.channel !== undefined) { this.channels.get(o.channel)?.stop(0.08); }
     // character rates only lightly colour the voice now (playbackRate changes pace too, and +30 % sounded rushed);
-    // the takes themselves were slowed to a natural pace offline (scripts/voice/pace.py)
+    // the takes themselves are generated at a natural pace (gen_voice.py SPEAKING_RATE 0.75: no time-stretch artefacts)
     const r0 = o.rate ?? 1;
     const rate = Math.max(0.5, Math.min(1.6, Math.max(0.84, Math.min(1.1, 1 + (r0 - 1) * 0.55)) * (Sound.timeScale || 1)));
     const fxKind = o.fx ?? 'none';

@@ -1,3 +1,4 @@
+import { Hitch } from '../../core/hitch';
 import * as THREE from 'three';
 import { defineModule } from '../../game/contracts';
 import type { Game } from '../../game/game';
@@ -119,9 +120,11 @@ export default defineModule({
     life.clock.frame(dt);
     const prof = (game as any).prof as { ms: Record<string, number> } | null;
     const safe = (n: string, f: () => void) => {
-      const t = prof ? performance.now() : 0;
+      const t = performance.now();
       try { f(); } catch (e) { console.error('[life] ' + n, e); }
-      if (prof) prof.ms['life.' + n] = (prof.ms['life.' + n] ?? 0) + performance.now() - t;
+      const ms = performance.now() - t;
+      if (ms >= 2) Hitch.add('life.' + n, ms);
+      if (prof) prof.ms['life.' + n] = (prof.ms['life.' + n] ?? 0) + ms;
     };
     safe('crowd', () => life!.crowd.frame(dt));
     safe('traffic', () => life!.traffic.frame(dt));

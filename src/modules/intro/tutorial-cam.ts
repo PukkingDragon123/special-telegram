@@ -105,7 +105,8 @@ export class CineCam {
   }
 
   /** Shake the camera (whip pans, slaps, the dog landing on the cart). */
-  shake(amp: number) { this.shakeAmp = Math.max(this.shakeAmp, amp); this.shakeT = 0; }
+  /** impact jolt (a slam, a fall): kept small and short */
+  shake(amp: number) { this.shakeAmp = Math.max(this.shakeAmp, amp * 0.4); this.shakeT = 0; }
 
   /** Stop now and hand the camera back (blend). */
   stop(handBack = 0.7) {
@@ -143,7 +144,7 @@ export class CineCam {
     this.st = 0;
     if (this.si >= this.shots.length) { this.endSeq(true); return; }
     const s = this.shots[this.si];
-    if (s.shake) this.shake(s.shake);
+    // (per-shot handheld shake removed: dialogue shots shook every time someone spoke, "it bounces when they talk")
     try { s.enter?.(); } catch (e) { console.warn('[cine] enter', e); }
   }
 
@@ -230,7 +231,7 @@ export class CineCam {
     cam.position.copy(P.p);
     _m.lookAt(P.p, P.look, UP);
     cam.quaternion.setFromRotationMatrix(_m);
-    const drift = (s.drift ?? 1) * 0.0045;
+    const drift = (s.drift ?? 1) * 0.0018;   // barely-there handheld float (steady framing)
     this.shakeT += dt;
     const sh = this.shakeAmp * Math.exp(-this.shakeT * 5.5);
     if (sh < 0.002) this.shakeAmp = 0;

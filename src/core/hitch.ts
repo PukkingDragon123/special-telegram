@@ -29,6 +29,8 @@ class HitchLog {
   detail: (() => string) | null = null;
   readonly recs: Rec[] = [];
   enabled = true;
+  /** no log file endpoint (dev server / plain browser): keep the lines in memory only */
+  private noSink = !/Electron\//.test(navigator.userAgent);
 
   constructor() {
     try {
@@ -74,7 +76,8 @@ class HitchLog {
   private flush() {
     const body = this.pending.join('\n') + '\n';
     this.pending = [];
-    fetch('/__lag', { method: 'POST', body, keepalive: true }).catch(() => { /* plain browser: no endpoint */ });
+    if (this.noSink) return;
+    fetch('/__lag', { method: 'POST', body, keepalive: true }).then((r) => { if (!r.ok) this.noSink = true; }, () => { this.noSink = true; });
   }
 
   text() { return this.lines.join('\n'); }

@@ -1,4 +1,7 @@
 """
+NOT USED any more: the time-stretched takes sounded phasey/robotic. The clips are now generated at a natural pace
+natively (gen_voice.py, SPEAKING_RATE=0.75, VITS duration scaling). Kept for reference only.
+
 Slow the generated voice takes down to a natural speaking pace (MMS-TTS reads quickly and the runtime per-character
 rate made it worse). High-quality, formant-preserving time-stretch (ffmpeg + librubberband), pitch unchanged.
 Idempotent: the applied tempo is recorded in scripts/voice/paced.json, so a re-run only stretches by the difference.

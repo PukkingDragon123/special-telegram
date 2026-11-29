@@ -315,13 +315,15 @@ export class Engine {
   private runFixed(dt: number) {
     this.acc += dt;
     let n = 0;
-    while (this.acc >= this.fixedDt && n < 8) {
+    // at most 4 physics steps per rendered frame: after a hitch, catching up with up to 8 made the NEXT frames slow
+    // too (the "spiral" that stretched one stutter into a second of lag); the remainder is dropped (brief slow-mo)
+    while (this.acc >= this.fixedDt && n < 4) {
       const f = { dt: this.fixedDt, rawDt: this.fixedDt, time: this.time, frame: this.frame };
       for (const fn of this.fixedFns) this.safe(fn, f);
       this.acc -= this.fixedDt;
       n++;
     }
-    if (n === 8) this.acc = 0;
+    if (n === 4) this.acc = 0;
   }
 
   private safe(fn: Fn, f: Frame) {

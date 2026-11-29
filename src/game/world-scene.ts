@@ -1,3 +1,4 @@
+import { Hitch } from '../core/hitch';
 import * as THREE from 'three';
 import { LightPool } from '../core/lightpool';
 import type { Game } from './game';
@@ -328,6 +329,28 @@ function syncProxyLights(scene: THREE.Scene) {
     if (c.target) proxyScene.add(c.target);
   }
 }
+/** textures of these objects' materials that were never uploaded (and have data to upload) */
+function newTextures(R: THREE.WebGLRenderer, objs: THREE.Object3D[]): THREE.Texture[] {
+  const out = new Set<THREE.Texture>();
+  const props: any = (R as any).properties;
+  for (const x of objs) {
+    const mats = (x as any).material;
+    for (const m of Array.isArray(mats) ? mats : [mats]) {
+      if (!m) continue;
+      for (const k in m) {
+        const t = (m as any)[k];
+        if (!t || !t.isTexture || out.has(t) || t.isRenderTargetTexture || t.isVideoTexture) continue;
+        const tp = props.get(t);
+        if (tp.__webglInit !== undefined || (tp.__webglTexture !== undefined && tp.__version === t.version)) continue;
+        const img = t.image;
+        if (t.isCompressedTexture ? !(t.mipmaps && t.mipmaps.length) : !img || (img.width === 0 && !img.data)) continue;
+        out.add(t);
+      }
+    }
+  }
+  return [...out];
+}
+
 export async function warmRender(renderer: THREE.WebGLRenderer, scene: THREE.Scene, _camera: THREE.Camera,
   o: { budgetMs: number; near?: ArrayLike<number> | (() => ArrayLike<number> | undefined); background?: boolean; alive?: () => boolean; tag?: string; watch?: boolean; hiddenR?: number }): Promise<number> {
   if (new URLSearchParams(location.search).has('nowarm')) return 0;
@@ -385,10 +408,23 @@ export async function warmRender(renderer: THREE.WebGLRenderer, scene: THREE.Sce
     let i = 0;
     while (i < list.length) {
       if (o.alive && !o.alive()) return total;
-      const tb = performance.now();
+      let tb = performance.now();
       syncProxyLights(scene);
       const n = Math.max(1, Math.min(300, Math.floor(o.budgetMs / Math.max(0.01, perObj))));
       const batch = list.slice(i, i + n); i += n;
+      // textures first, ONE per slice of the budget (a batch used to upload all of its textures inside one draw:
+      // a run of big GLB / photo textures was a single long task between two frames, the wake-up stutter)
+      for (const t of newTextures(renderer, batch)) {
+        const ta = performance.now();
+        try { renderer.initTexture(t); } catch { /* the draw uploads it */ }
+        const now = performance.now();
+        if (now - ta >= 8) { const im: any = t.image; Hitch.task(`warm.upload ${im?.width ?? (t.mipmaps as any)?.[0]?.width ?? '?'}x${im?.height ?? (t.mipmaps as any)?.[0]?.height ?? '?'} ${(t.name || (typeof im?.src === 'string' ? im.src.split('/').pop() : im?.constructor?.name) || '').slice(0, 40)}`, now - ta); }
+        if (now - tb > o.budgetMs) {
+          await yieldFrame();
+          if (o.alive && !o.alive()) return total;
+          tb = performance.now();
+        }
+      }
       const proxies: THREE.Object3D[] = [];
       for (const x of batch) { warmed.add(x); const p = proxyOf(x); if (p) { proxies.push(p); proxyScene.add(p); } }
       // programs first, with KHR_parallel_shader_compile (compileAsync): the driver compiles them off the main
@@ -403,6 +439,7 @@ export async function warmRender(renderer: THREE.WebGLRenderer, scene: THREE.Sce
         if (o.alive && !o.alive()) { for (const p of proxies) proxyScene.remove(p); return total; }
       }
       const prevTarget = renderer.getRenderTarget(), prevAuto = renderer.shadowMap.autoUpdate, prevNeeds = renderer.shadowMap.needsUpdate;
+      const td = performance.now();
       try {
         renderer.setRenderTarget(warmRT);
         renderer.shadowMap.autoUpdate = true;
@@ -413,6 +450,7 @@ export async function warmRender(renderer: THREE.WebGLRenderer, scene: THREE.Sce
         renderer.shadowMap.autoUpdate = prevAuto; renderer.shadowMap.needsUpdate = prevNeeds;
         for (const p of proxies) proxyScene.remove(p);
       }
+      Hitch.task(`warm.draw ${batch.length}`, performance.now() - td);
       total += batch.length; frames++;
       perObj = perObj * 0.6 + ((performance.now() - tb - tw) / batch.length) * 0.4;
       if (i < list.length) await yieldFrame();
