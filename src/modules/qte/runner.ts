@@ -180,7 +180,7 @@ export class QteRunner {
     if (this.el) return;
     const el = document.createElement('div');
     el.id = 'qte';
-    el.style.cssText = 'position:fixed;left:50%;top:60%;transform:translate(-50%,-50%);z-index:60;pointer-events:none;display:none;flex-direction:column;align-items:center;gap:14px;transition:opacity .3s ease;font-family:' + F.ui + ',sans-serif;';
+    el.style.cssText = 'position:fixed;left:50%;top:41%;transform:translate(-50%,-50%);z-index:60;pointer-events:none;display:none;flex-direction:column;align-items:center;gap:14px;transition:opacity .3s ease;font-family:' + F.ui + ',sans-serif;';
     el.innerHTML = `
       <div style="position:relative;width:120px;height:120px;display:flex;align-items:center;justify-content:center">
         <svg width="120" height="120" viewBox="0 0 120 120" style="position:absolute;inset:0;transform:rotate(-90deg)">

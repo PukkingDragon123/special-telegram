@@ -155,7 +155,13 @@ export class ViewHands {
    * `two` = hold it with both hands.
    */
   update(dt: number, holder: THREE.Object3D | null, heldId: number | null, two: boolean, show: boolean) {
-    if (!show) { this.group.visible = false; return; }
+    if (!show) {
+      this.group.visible = false;
+      // bake ahead of time (a few cheap rig updates on a private rig), so scripted hands in a cutscene / QTE and
+      // the first held item show at once instead of ~24 frames later
+      if (!this.override && !(this.bakes.r && this.bakes.l)) { try { this.ensureBake(); } catch { /* not ready */ } }
+      return;
+    }
     if (!this.ensureBake() || !this.meshR || !this.meshL) { this.group.visible = false; return; }
     // the atlas texture can be repainted / swapped (higher-res upgrade, outfit change): follow it
     const map = this.rigMat?.map ?? null;

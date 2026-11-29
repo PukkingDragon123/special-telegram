@@ -10,7 +10,7 @@ import { Overlay } from '../../ui3d/overlay';
 import { Voice } from '../../core/voice';
 import { hud, HudObjective } from '../hud/api';
 import { CART_LABEL, CUSTOMER, DOG, HINTS, LESSON, PAY, SNEAK, WAKE } from './lines';
-import type { HandOverride, HandPose } from '../../game/viewhands';
+import type { HandOverride } from '../../game/viewhands';
 import { anchor, clamp01, ease, headOf, play, rigOf, smooth, tex } from './util';
 import { isIntroActive, WAKE_T } from './steps';
 import { makeCoin } from './casino-fx';
@@ -306,7 +306,6 @@ export class IntroLocal {
     game.engine.post.fade = 1;
     this.wakeOn = true;
     this.wakeT = 0;
-    const id = game.localPlayerId;
     const g: any = game.g;
     const post = game.engine.post;
     let cardShown = false;
@@ -317,7 +316,6 @@ export class IntroLocal {
     const side0 = V(-fwd0.z, 0, fwd0.x);     // right of the facing
     const ground = pl.pos.y;
     const standEye = pl.eye;
-    // where the hands press on the floor (fixed in the world: as you rise the arms straighten)
     const lyingEye = () => V(pl.pos.x, ground + 0.22, pl.pos.z).addScaledVector(fwd0, -0.55);
     const sitEye = () => V(pl.pos.x, ground + 0.92, pl.pos.z).addScaledVector(fwd0, -0.18);
     const standEyeP = () => V(pl.pos.x, ground + standEye, pl.pos.z);
@@ -353,7 +351,7 @@ export class IntroLocal {
         const look = eye.clone().addScaledVector(fwd0, 1.2).add(V(0, -0.9 * down + 0.05, 0));
         const pose: Pose = { p: eye, look, fov: 60, roll: 0.42 * (1 - easeOut(Math.min(1, k * 1.6))) };
         // hands pressing on the floor (visible while pushing up): lower in frame as the arms straighten
-        if (k < 0.8) { const push = easeOut(Math.min(1, k * 1.4)); this.hands(twoHands(0.23, -0.2 - push * 0.07, -0.42 + push * 0.04, QTE_ROLL.floor), 'wake'); }
+        if (k < 0.8) { const push = easeOut(Math.min(1, k * 1.4)); this.hands(twoHands(0.23, -0.14 - push * 0.04, -0.42 + push * 0.03, QTE_ROLL.floor), 'wake'); }
         else this.hands(null);
         return pose;
       },
@@ -666,7 +664,7 @@ export class IntroLocal {
           const pose: Pose = { p: eye, look, fov: d.beat === 'freeze' ? 60 - smoother(turn) * 18 : 62 };
           // both hands on the handle at the bottom of the frame; each press shoves them forward
           const shove = d.beat === 'push' ? fx.thrust : d.beat === 'sneak' && fx.held ? 0.25 + Math.sin(fx.t * 7) * 0.1 : 0;
-          if (d.beat !== 'freeze' || smoother(turn) < 0.6) this.hands(twoHands(0.2, -0.235 + shove * 0.015, -0.45 - shove * 0.07, QTE_ROLL.handle), 'qte_' + d.beat);
+          if (d.beat !== 'freeze' || smoother(turn) < 0.6) this.hands(twoHands(0.2, -0.15 + shove * 0.012, -0.45 - shove * 0.07, QTE_ROLL.handle), 'qte_' + d.beat);
           else this.hands(null);
           return pose;
         },
@@ -690,7 +688,7 @@ export class IntroLocal {
           // right hand: ready low in front → reaching out as the prompt runs; lunges forward on success
           let reach = d.beat === 'shake' ? (done() ? (fx.ok ? 1 : 0.1) : Math.min(0.6, fx.prog * 0.75)) : (done() ? (fx.ok ? 1 : 0.3) : 0.1);
           if (done()) reach *= Math.min(1, (fx.t - fx.end) * 5 + 0.3);
-          const grip = V(0.2 - reach * 0.1, -0.25 + reach * 0.1, -0.42 - reach * 0.3);
+          const grip = V(0.2 - reach * 0.12, -0.15 + reach * 0.06, -0.42 - reach * 0.3);
           this.hands({ r: { grip, toElbow: V(0.35, -0.5, 0.8).normalize(), roll: d.beat === 'shake' ? QTE_ROLL.shake : QTE_ROLL.grab }, l: null }, 'qte_' + d.beat);
           return pose;
         },
@@ -1060,7 +1058,5 @@ function twoHands(x: number, y: number, z: number, roll: number): HandOverride {
     l: { grip: new THREE.Vector3(-x, y, z), toElbow: new THREE.Vector3(-0.35, -0.55, 0.75).normalize(), roll },
   };
 }
-if (typeof window !== 'undefined') (window as any).__qteRoll = QTE_ROLL;
-const _mq = new THREE.Matrix4();
 
 function esc(s: string) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!)); }
