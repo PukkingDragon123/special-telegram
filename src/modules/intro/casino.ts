@@ -110,6 +110,10 @@ export class CasinoScene implements SceneDef {
   private pokerNpcs: Actor[] = [];
   private pokerHero = 2;
   private tableDrinks: THREE.Group | null = null;
+  /** table talk lines on screen (max 2: older ones close) */
+  private pokerTalk: { close(): void; readonly alive: boolean }[] = [];
+  /** look settings swapped out while the hand is played (restored at the cut to the bar) */
+  private pokerPost: { bloom: number; fog: number; key: number } | null = null;
   private gagT = 0;
   private sighT = 6;
   private dramaT = 0;
@@ -196,6 +200,9 @@ export class CasinoScene implements SceneDef {
     const game = this.game;
     this.ready = false;
     this.poker?.dispose(); this.poker = null;
+    if (this.pokerPost) { game.engine.post.bloom.intensity = this.pokerPost.bloom; this.pokerPost = null; }   // skipped mid-hand
+    for (const hd of this.pokerTalk) hd.close();
+    this.pokerTalk = [];
     this.offFrame?.();
     game.engine.timeScale = 1;
     Sound.timeScale = 1;
@@ -871,6 +878,17 @@ export class CasinoScene implements SceneDef {
     this.cine.restoreAll(); this.cine.clear(); this.cine.dutch(0); this.cine.handheld = 0.1;
     this.dof = 0; this.slowTarget = 1;
     this.music?.setVolume(0.45, 0.8);
+    // crisp, properly exposed cards and chips while you play: no DOF / lens fringing, a fraction of the bloom,
+    // thinner room haze, a mostly neutral grade and a softer table spot (all just uniforms / intensities: free)
+    const post = this.game.engine.post;
+    const fog = this.scene.fog as THREE.FogExp2 | null;
+    this.pokerPost = { bloom: post.bloom.intensity, fog: fog?.density ?? 0, key: this.set.key.intensity };
+    post.setDOF(false);
+    post.bloom.intensity = this.pokerPost.bloom * 0.3;
+    post.ca.offset.set(0, 0);
+    post.setLook({}, 0.75);
+    if (fog) fog.density = this.pokerPost.fog * 0.3;
+    this.set.key.intensity = this.pokerPost.key * 0.6;
     // the old blackjack props go
     for (const [k, g] of Object.entries(this.stacks)) if (k !== 'rouletteBank') g.visible = false;
     for (const c of this.cards) c.visible = false;
@@ -885,7 +903,12 @@ export class CasinoScene implements SceneDef {
     const seatOf = (p: PokerPlayer) => ({ rig: p.rig, root: p.root, props: [], speed: 0, slot: p.slot } as unknown as Actor);
     this.poker = new PokerGame({
       game: this.game, scene: this.scene, camera: this.camera, seats: this.pokerSeats, heroSeat: this.pokerHero, dealer: this.dealer,
-      say: (p, line) => this.bubble(seatOf(p), line),
+      say: (p, line) => {
+        const hd = this.bubble(seatOf(p), line);
+        this.pokerTalk = this.pokerTalk.filter((x) => x.alive);
+        if (hd) this.pokerTalk.push(hd);
+        while (this.pokerTalk.length > 2) this.pokerTalk.shift()!.close();
+      },
       sub: (line, sec) => this.sub(line, sec ?? 3),
       slow: (v) => { this.slowTarget = v; },
       snap: () => this.cine.snap(0.86, 0.4),
@@ -899,6 +922,18 @@ export class CasinoScene implements SceneDef {
     if (this.pokerState !== 'on') return;
     this.poker?.dispose(); this.poker = null;
     this.pokerState = 'done';
+    for (const hd of this.pokerTalk) hd.close();
+    this.pokerTalk = [];
+    if (this.pokerPost) {
+      const post = this.game.engine.post;
+      post.bloom.intensity = this.pokerPost.bloom;
+      post.ca.offset.copy(this.caBase);
+      post.setLook('casino', 1);
+      const fog = this.scene.fog as THREE.FogExp2 | null;
+      if (fog) fog.density = this.pokerPost.fog;
+      this.set.key.intensity = this.pokerPost.key;
+      this.pokerPost = null;
+    }
     this.dropPokerNpcs();
     if (this.tableDrinks) this.tableDrinks.visible = true;
     const n = this.players.length;
@@ -1070,7 +1105,7 @@ export class CasinoScene implements SceneDef {
 
   private bubble(a: Actor, text: { th: string; en?: string }) {
     const head = () => (a.rig.headWorld ? a.rig.headWorld(new THREE.Vector3()) : a.root.position.clone().add(V(0, 1.85, 0)));
-    this.game.ui.shout(head, text, { duration: 1.6, scale: 0.8, speaker: a.rig, vrate: 0.9 + ((a.slot ?? 0) % 4) * 0.06, vfx: 'hall' } as any);
+    return this.game.ui.shout(head, text, { duration: 1.6, scale: 0.8, speaker: a.rig, vrate: 0.9 + ((a.slot ?? 0) % 4) * 0.06, vfx: 'hall' } as any);
   }
 
   // ------------------------------------------------------------------ skip & end
