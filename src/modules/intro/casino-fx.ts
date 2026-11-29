@@ -10,11 +10,11 @@ import { TABLE_Y } from './casino-set';
  * Everything is local to the cutscene (purely visual, no networking).
  * ========================================================================================== */
 
-const CHIP_R = 0.02, CHIP_H = 0.0036;
+export const CHIP_R = 0.02, CHIP_H = 0.0036;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
 
 /** Chip geometry with UVs into one of the four chip faces of chips.jpg (2×2 atlas). */
-function chipGeometry(cell: number) {
+export function chipGeometry(cell: number) {
   const g = new THREE.CylinderGeometry(CHIP_R, CHIP_R, CHIP_H, 20, 1);
   const uv = g.getAttribute('uv'), pos = g.getAttribute('position'), nor = g.getAttribute('normal');
   const cx = (cell % 2) * 0.5 + 0.25, cy = 1 - (Math.floor(cell / 2) * 0.5 + 0.25);

@@ -14,6 +14,7 @@ seamless offset blend, luminance keying). Audio comes from the shared manifest (
 | chips.jpg | "Casino Chips" (four chip faces) | https://www.flickr.com/photos/91198056@N00/6323461933/ | Wapster | CC BY 2.0 |
 | roulette.jpg | cruise-ship casino roulette wheel (ellipse → top-down disc) | https://www.flickr.com/photos/126288307@N05/15731994527/ | Watts (watts_photos) | Public Domain Mark 1.0 |
 | cards.jpg (A♥, K♥, 9♦) | "Vector Playing Cards" PNG 1.3 (ace_of_hearts, king_of_hearts2, 9_of_diamonds) | https://opengameart.org/content/playing-cards-vector-png | Byron Knoll | Public Domain / CC0 |
+| deck52.jpg (full 52-card deck atlas for the playable poker hand) | "Vector Playing Cards" PNG 1.3 (all 52 faces; J/Q/K use the `*2` art variants), back from cards.jpg | https://opengameart.org/content/playing-cards-vector-png | Byron Knoll | Public Domain / CC0 |
 | cards.jpg (back) | red damask back composed from damask.jpg (this table) | — | — | as damask.jpg |
 | wine_label.jpg | "Chateau Branaire Ducru 2010" (label crop) | https://www.flickr.com/photos/62243473@N05/10759307646/ | Dominic Lockyer (Fareham Wine) | CC BY 2.0 |
 | champagne_label.jpg | "Hambledon Vineyard Brut 2010" (label crop) | https://www.flickr.com/photos/62243473@N05/10669729816/ | Dominic Lockyer (Fareham Wine) | CC BY 2.0 |

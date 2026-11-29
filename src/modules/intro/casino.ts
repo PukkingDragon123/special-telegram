@@ -16,6 +16,7 @@ import { CineCam, Menace, ScreenFX, CINE_LINES, SHOUT, animPicker, path } from '
 import { buildCasinoGags, coatTail, GagSet } from './casino-gags';
 import { RigWorld } from '../characters/rig';
 import { clamp01, ease, key, lerp, play, smooth, suitLook } from './util';
+import { PokerGame, planSeats, seat as pokerSeat, REGULARS, BOSS, HERO_STACK, type PokerPlayer } from '../poker/poker';
 
 /* ============================================================================================
  * Scene 'casino' — the ~50 s slow-motion intro cutscene (skippable: hold Space / E).
@@ -47,6 +48,8 @@ interface Beat {
 }
 
 export const CASINO_LEN = 54.2;
+/** the playable poker hand starts where the 'bet' beat was */
+const POKER_AT = 12.8;
 
 export class CasinoScene implements SceneDef {
   scene = new THREE.Scene();
@@ -100,6 +103,13 @@ export class CasinoScene implements SceneDef {
   private coat: Actor | null = null;
   private drama: [Actor, Actor] | null = null;
   private gagBeat = '';
+  // the playable poker hand (src/modules/poker) that replaces the old card cutscene at the 'bet' beat
+  private poker: PokerGame | null = null;
+  private pokerState: 'wait' | 'on' | 'done' | 'off' = params.get('poker') === '0' ? 'off' : 'wait';
+  private pokerSeats: (PokerPlayer | null)[] = [];
+  private pokerNpcs: Actor[] = [];
+  private pokerHero = 2;
+  private tableDrinks: THREE.Group | null = null;
   private gagT = 0;
   private sighT = 6;
   private dramaT = 0;
@@ -151,6 +161,7 @@ export class CasinoScene implements SceneDef {
     } catch (e) { console.warn('[intro] casino hdri', e); }
 
     this.cast();
+    this.castPoker();
     this.props();
     this.buildBeats();
     Overlay.letterbox(true);
@@ -184,6 +195,7 @@ export class CasinoScene implements SceneDef {
   exit() {
     const game = this.game;
     this.ready = false;
+    this.poker?.dispose(); this.poker = null;
     this.offFrame?.();
     game.engine.timeScale = 1;
     Sound.timeScale = 1;
@@ -321,6 +333,7 @@ export class CasinoScene implements SceneDef {
     const g2 = makeGlass('wine'); g2.position.set(-0.2, 0, 0.16); drinks.add(g2);
     drinks.rotation.y = -0.5;
     this.scene.add(drinks);
+    this.tableDrinks = drinks;
   }
 
   /** Put a prop in the right hand. Bottles/glasses are authored base-down: tip them so they sit in a fist. */
@@ -822,6 +835,92 @@ export class CasinoScene implements SceneDef {
     };
   }
 
+  // ------------------------------------------------------------------ poker (playable hand)
+
+  /** the regulars and the boss stand at the card table all night; the humans join them for the hand */
+  private castPoker() {
+    if (this.pokerState === 'off') return;
+    const n = this.players.length;
+    const meId = this.game.me?.id;
+    const heroIdx = Math.max(0, this.players.findIndex((a) => a.pid === meId));
+    const plan = planSeats(n, heroIdx);
+    this.pokerHero = plan.human[heroIdx];
+    const seats: (PokerPlayer | null)[] = [null, null, null, null, null];
+    this.players.forEach((a, i) => {
+      seats[plan.human[i]] = { rig: a.rig, root: a.root, name: i === heroIdx ? { th: 'คุณ', en: 'You' } : { th: `เพื่อน ${i + 1}`, en: `Friend ${i + 1}` },
+        persona: { tight: 0.5, aggro: 0.4, bluff: 0.08 }, stack: HERO_STACK, human: true, hero: i === heroIdx, slot: a.slot };
+    });
+    const chars = this.game.chars;
+    let r = 0;
+    for (const s of plan.npc) {
+      const def = s === plan.boss ? BOSS : REGULARS[r++ % REGULARS.length];
+      const sp = pokerSeat(s);
+      const a = this.addActor({ ...chars.randomLook(def.arch, def.seed), ...def.over }, sp.pos, sp.yaw, 'idle', true, true);
+      a.slot = 5 + s;
+      this.pokerNpcs.push(a);
+      seats[s] = { rig: a.rig, root: a.root, name: def.name, persona: def.persona, stack: def.stack, boss: s === plan.boss, slot: a.slot };
+    }
+    this.pokerSeats = seats;
+  }
+
+  private startPoker() {
+    this.pokerState = 'on';
+    this.t = POKER_AT;
+    this.fx?.duotone(false); this.fx?.focusLines(false); this.fx?.sepiaFreeze?.(false);
+    this.menace.clear();
+    this.cine.restoreAll(); this.cine.clear(); this.cine.dutch(0); this.cine.handheld = 0.1;
+    this.dof = 0; this.slowTarget = 1;
+    this.music?.setVolume(0.45, 0.8);
+    // the old blackjack props go
+    for (const [k, g] of Object.entries(this.stacks)) if (k !== 'rouletteBank') g.visible = false;
+    for (const c of this.cards) c.visible = false;
+    if (this.tableDrinks) this.tableDrinks.visible = false;   // they stood right where the boss keeps his cards
+    // everyone takes their seat (a camera cut: nobody sees the move)
+    this.pokerSeats.forEach((p, s) => {
+      if (!p?.human) return;
+      const sp = pokerSeat(s);
+      const a = this.players.find((x) => x.root === p.root);
+      if (a) { a.root.position.copy(sp.pos); a.root.rotation.y = sp.yaw; a.speed = 0; a.rig.setMove(0); a.rig.play('idle', { loop: true, fade: 0.2 }); this.holdProp(a, null); }
+    });
+    const seatOf = (p: PokerPlayer) => ({ rig: p.rig, root: p.root, props: [], speed: 0, slot: p.slot } as unknown as Actor);
+    this.poker = new PokerGame({
+      game: this.game, scene: this.scene, camera: this.camera, seats: this.pokerSeats, heroSeat: this.pokerHero, dealer: this.dealer,
+      say: (p, line) => this.bubble(seatOf(p), line),
+      sub: (line, sec) => this.sub(line, sec ?? 3),
+      slow: (v) => { this.slowTarget = v; },
+      snap: () => this.cine.snap(0.86, 0.4),
+      crash: () => this.cine.crash(0.7, 1.0, 0.5),
+      onDone: () => this.endPoker(),
+    });
+  }
+
+  /** hand over: the regulars leave, the night goes on at the bar (the 'drink' beat), broke, then roulette */
+  private endPoker() {
+    if (this.pokerState !== 'on') return;
+    this.poker?.dispose(); this.poker = null;
+    this.pokerState = 'done';
+    this.dropPokerNpcs();
+    if (this.tableDrinks) this.tableDrinks.visible = true;
+    const n = this.players.length;
+    this.players.forEach((a, i) => { const sp = this.tableSpot(i, n); a.root.position.copy(sp.p); a.root.rotation.y = sp.yaw; });
+    const di = this.beats.findIndex((b) => b.name === 'drink');
+    if (di > 0) { this.t = Math.max(this.t, this.beats[di].at); this.bi = Math.max(this.bi, di - 1); }
+    this.cine.clear();
+    this.music?.setVolume(0.8, 0.5);
+  }
+
+  private pokerOff() { this.pokerState = 'off'; this.dropPokerNpcs(); }
+
+  private dropPokerNpcs() {
+    for (const a of this.pokerNpcs) {
+      const k = this.extras.indexOf(a);
+      if (k >= 0) this.extras.splice(k, 1);
+      try { a.rig.dispose(); } catch { /* */ }
+      a.root.removeFromParent();
+    }
+    this.pokerNpcs = [];
+  }
+
   // ------------------------------------------------------------------ frame
 
   private frame(raw: number) {
@@ -833,7 +932,9 @@ export class CasinoScene implements SceneDef {
       this.pubT += raw;
       if (this.pubT > 0.5) { this.pubT = 0; game.g.casinoT = Math.round(this.t * 10) / 10; }
     } else if ((game.g.casinoT ?? 0) > this.t + 1.5) this.t = game.g.casinoT;
-    if (!this.done) this.t += raw;
+    if (this.pokerState === 'on' && this.t > POKER_AT + 1.5) this.endPoker();   // the host's clock jumped past us
+    if (!this.done && this.pokerState !== 'on') this.t += raw;
+    if (this.pokerState === 'wait' && !this.done && this.t >= POKER_AT) { if (this.t < POKER_AT + 1.2) this.startPoker(); else this.pokerOff(); }
 
     // slow motion (eased); freeze frames override it
     if (this.t < this.freezeUntil) this.slow = 0.012;
@@ -852,12 +953,18 @@ export class CasinoScene implements SceneDef {
     }
     const b = this.beats[this.bi];
     const k = clamp01((this.t - b.at) / b.dur);
-    try { b.tick?.(k, dt, raw); } catch (e) { console.error('[intro] tick', e); }
-    try { b.cam(k, this.t); } catch (e) { console.error('[intro] cam', e); }
+    if (this.poker) {
+      try { this.poker.update(raw, dt); this.look.copy(this.poker.lookPoint); } catch (e) { console.error('[intro] poker', e); }
+    } else {
+      try { b.tick?.(k, dt, raw); } catch (e) { console.error('[intro] tick', e); }
+      try { b.cam(k, this.t); } catch (e) { console.error('[intro] cam', e); }
+    }
     // camera post: crash/snap zooms, push-ins, handheld, dutch; then hide whoever blocks the lens
     this.cine.apply(this.camera, raw);
     this.camera.updateMatrixWorld();
-    this.cine.cheat(this.camera, this.look, [...this.players, ...this.extras], new Set(b.name === 'black' ? [] : this.players.map((a) => a.root)));
+    // (first person at the poker table: never hide yourself — your arms are in shot)
+    const heroRoot = this.poker ? this.pokerSeats[this.pokerHero]?.root : null;
+    this.cine.cheat(this.camera, this.look, [...this.players, ...this.extras].filter((a) => a.root !== heroRoot), new Set(b.name === 'black' ? [] : this.players.map((a) => a.root)));
 
     // depth of field follows the shot's focus
     const post = game.engine.post;

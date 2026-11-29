@@ -79,6 +79,26 @@ export const SNEAK = {
   push: tl('เข็นหนีเลย!', 'push it away!'),
 };
 
+/** quick-time events in the intro (qte module): prompts + what you think after each one */
+export const QTE = {
+  pushQ: tl('ดันรถ!', 'PUSH THE CART!'),
+  pushStart: tl('หนักชิบหาย… ลุงใส่อะไรไว้วะ ทองคำเหรอ', "Heavy as hell… what's he got in here, gold?"),
+  pushFail: [tl('ขยับแค่นี้เหรอ… กินข้าวมาบ้างมั้ยมึง', 'That\'s it? Did you even eat today?'), tl('แขนกูทำจากเส้นหมี่เหรอวะ', 'Are my arms made of rice noodles?')],
+  pushOk: tl('ไปแล้ว! ไปแล้วโว้ย!', "It's moving! It's moving!"),
+  freezeQ: tl('นิ่ง!', 'FREEZE!'),
+  freezeOk: tl('…รอดตัว ลุงหลับต่อ', '…phew. He\'s back asleep.'),
+  freezeFail: tl('เชี่ย… ลุงลืมตาแล้ว', 'Shit… his eyes are open.'),
+  sneakQ: tl('ค่อยๆ เข็นผ่านลุง', 'EASE IT PAST HIM'),
+  sneakOk: tl('เกือบแล้ว… อีกนิดเดียว…', 'Almost… just a little more…'),
+  sneakFail: tl('เบาๆ สิวะ ไอ้มือหนัก!', 'Gently, you heavy-handed idiot!'),
+  shakeQ: tl('จับมือลุง!', 'SHAKE HIS HAND!'),
+  shakeMiss: tl('จับลม! มือลุงอยู่นี่ ไอ้ตาถั่ว!', "You shook the air! My hand's HERE, you blind fool!"),
+  shakeMissThink: tl('…จับพลาด อายชิบหาย', '…missed. So embarrassing.'),
+  dogQ: tl('แย่งหมูคืน!', 'SNATCH THE PORK BACK!'),
+  dogOk: tl('ได้คืนมาแล้ว! …ถุงเปล่า', 'Got it back! …an empty bag.'),
+  dogFail: tl('ช้าไปวะ! ไอ้หมาเวร!', 'Too slow! Damn dog!'),
+};
+
 export const OLD_ZZZ = tl('Zzz…', 'Zzz…');
 
 // =============================================================================================

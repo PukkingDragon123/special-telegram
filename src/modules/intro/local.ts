@@ -10,10 +10,11 @@ import { Overlay } from '../../ui3d/overlay';
 import { Voice } from '../../core/voice';
 import { hud, HudObjective } from '../hud/api';
 import { CART_LABEL, CUSTOMER, DOG, HINTS, LESSON, PAY, SNEAK, WAKE } from './lines';
+import type { HandOverride, HandPose } from '../../game/viewhands';
 import { anchor, clamp01, ease, headOf, play, rigOf, smooth, tex } from './util';
 import { isIntroActive, WAKE_T } from './steps';
 import { makeCoin } from './casino-fx';
-import { CineCam, Pose, Shot, closeUp, crane, easeOut, fixed, linear, orbit, ots, subject, track, twoShot } from './tutorial-cam';
+import { CineCam, Pose, Shot, closeUp, easeOut, fixed, linear, orbit, ots, smoother, subject, track, twoShot } from './tutorial-cam';
 import { Monologue } from './tutorial-mono';
 import { registerTutorialDialogue } from './tutorial-dialog';
 
@@ -55,6 +56,10 @@ export class IntroLocal {
   private objIds = new Set<string>();
   private custSub = '';
   private skipHold = 0;
+  /** a quick-time event prompt is up on this peer (Space must not skip the shot) */
+  private qteOn = false;
+  /** which cutscene shot owns the scripted first-person hands ('wake', 'qte_push'…) */
+  private handsOwner: string | null = null;
   private skipAllHold = 0;
   // first-day objectives after the intro
   private day: { id: string; o: HudObjective; done: () => boolean }[] = [];
@@ -80,6 +85,7 @@ export class IntroLocal {
     game.on('intro:torch', (d: { on: boolean; by?: number; old?: number }) => this.setTorch(d));
     game.on('intro:choose', (d: { to: number; kind: string; prompt: TL; options: TL[]; sec: number }) => this.choose(d));
     game.on('intro:card', (d: { title: TL; sub?: TL }) => this.card(d.title, d.sub));
+    game.on('intro:qte', (d: QteMsg) => this.onQte(d));
     game.events.on('cook:openBook', () => { this.bookOpened = true; });
     // during cutscenes the camera is close on faces, so spoken lines also run as cinematic subtitles
     game.on('say', (d: { id: number; text: string | TL; o?: any }) => this.subtitle(d));
@@ -257,7 +263,7 @@ export class IntroLocal {
       if (this.nudge.t > 1.2) this.nudge = null;
     }
     // hold Space to skip a cutscene camera (the scene itself keeps going)
-    if (this.cine.active && !this.wakeOn) {
+    if (this.cine.active && !this.wakeOn && !this.qteOn) {
       this.skipHold = Input.isDown('Space') ? this.skipHold + dt : 0;
       if (this.skipHold > 0.8) { this.skipHold = 0; this.cine.skip(); }
     }
@@ -304,7 +310,24 @@ export class IntroLocal {
     const g: any = game.g;
     const post = game.engine.post;
     let cardShown = false;
-    let toOld: ((k: number) => Pose | null) | null = null;
+    // ALL first person (no third-person / orbit shots): eyelids → push up off the floor (your hands) → stand up
+    // (hungover sway) → look around → the old man and his cart. Cheap: no DOF, no extra lights / passes.
+    if (pl.view !== 'fp') pl.setView('fp');
+    const fwd0 = V(-Math.sin(pl.yaw), 0, -Math.cos(pl.yaw));
+    const side0 = V(-fwd0.z, 0, fwd0.x);     // right of the facing
+    const ground = pl.pos.y;
+    const standEye = pl.eye;
+    // where the hands press on the floor (fixed in the world: as you rise the arms straighten)
+    const lyingEye = () => V(pl.pos.x, ground + 0.22, pl.pos.z).addScaledVector(fwd0, -0.55);
+    const sitEye = () => V(pl.pos.x, ground + 0.92, pl.pos.z).addScaledVector(fwd0, -0.18);
+    const standEyeP = () => V(pl.pos.x, ground + standEye, pl.pos.z);
+    let finalLook: THREE.Vector3 | null = null;
+    const lookTarget = () => {
+      const o = g.introOld ? this.entHead(g.introOld) : null;
+      const c = this.cartPos(0.9);
+      if (o && c) return o.clone().lerp(c, 0.35);
+      return c ?? o ?? standEyeP().addScaledVector(fwd0, 4);
+    };
     const pov: Shot = {
       dur: WAKE_T.up, ease: linear, noCollide: true, drift: 0, hideSelf: true,
       pose: (_k, t) => {
@@ -312,27 +335,58 @@ export class IntroLocal {
         const open = t < 1.0 ? 0 : t < 1.5 ? smooth(1.0, 1.5, t) * 0.55 : t < 1.8 ? 0.55 * (1 - smooth(1.5, 1.8, t)) : t < 2.4 ? smooth(1.8, 2.4, t) * 0.8 : t < 2.6 ? 0.8 - smooth(2.4, 2.6, t) * 0.5 : 0.3 + smooth(2.6, 3.3, t) * 0.7;
         post.fade = 1 - open;
         if (!cardShown && t > 0.35) { cardShown = true; this.card(WAKE.card, WAKE.cardSub, 3.0, true); play(['crickets', 'night_insects', 'dog_bark_far'], { vol: 0.4 }); }
-        const p = game.player!;
-        const f = V(-Math.sin(p.yaw), 0, -Math.cos(p.yaw));
-        const eye = V(p.pos.x, p.pos.y + 0.22, p.pos.z).addScaledVector(f, -0.55);
-        const look = eye.clone().add(V(0, 1.6 - t * 0.12, 0)).addScaledVector(f, 1.2 + Math.sin(t * 0.7) * 0.2);
+        const eye = lyingEye();
+        const look = eye.clone().add(V(0, 1.6 - t * 0.12, 0)).addScaledVector(fwd0, 1.2 + Math.sin(t * 0.7) * 0.2);
         return { p: eye, look, fov: 58, roll: 0.42 + Math.sin(t * 1.3) * 0.05 };
       },
       // perf: no DOF here — the eyelid fade already sells it and the bokeh pass + its first-use compile made the wake hitch
     };
-    const shots: Shot[] = [
-      pov,
-      { dur: WAKE_T.stretch - WAKE_T.up, enter: () => { post.fade = 0; (post as any).setDOF?.(false); }, pose: crane(game, id, { h0: 5.2, h1: 1.75, r0: 0.4, r1: 2.6, az: 0.5, az1: 0.25, lookY: 0.4, lookY1: 0.85, fov: 52, fov1: 44 }), ease: easeOut },
-      // (no DOF focus in the wake: its full-screen passes were a big part of the wake-up frame cost on high)
-      { dur: WAKE_T.look - WAKE_T.stretch, pose: orbit(game, id, { r: 2.5, h: 1.45, az0: 0.75, az1: 0.2, lookY: 1.1, fov: 40, fov1: 36 }) },
-      {
-        dur: WAKE_T.end - WAKE_T.look, drift: 1.2,
-        pose: (k) => {
-          if (!toOld && g.introOld && game.state.get(g.introOld)) toOld = ots(game, id, g.introOld, { side: 1, back: 1.35, push: 0.5, fov: 42, fov1: 32, lift: 0.28 });
-          return toOld ? toOld(k) : fixed(() => game.player!.pos.clone().add(V(0, 1.9, 0)), () => this.cartPos(1))(k);
-        },
+    const pushUp: Shot = {
+      dur: WAKE_T.stretch - WAKE_T.up, ease: linear, noCollide: true, drift: 0.4, hideSelf: true,
+      enter: () => { post.fade = 0; (post as any).setDOF?.(false); play(['grunt', 'cloth_rustle'], { vol: 0.5 }); },
+      pose: (k) => {
+        const up = easeOut(Math.min(1, k * 1.25));
+        const eye = lyingEye().lerp(sitEye(), up);
+        eye.y += Math.sin(k * 9) * 0.006 * (1 - k);
+        // look down at your hands first, then forward
+        const down = 1 - smooth(0.35, 0.85, k);
+        const look = eye.clone().addScaledVector(fwd0, 1.2).add(V(0, -0.9 * down + 0.05, 0));
+        const pose: Pose = { p: eye, look, fov: 60, roll: 0.42 * (1 - easeOut(Math.min(1, k * 1.6))) };
+        // hands pressing on the floor (visible while pushing up): lower in frame as the arms straighten
+        if (k < 0.8) { const push = easeOut(Math.min(1, k * 1.4)); this.hands(twoHands(0.23, -0.2 - push * 0.07, -0.42 + push * 0.04, QTE_ROLL.floor), 'wake'); }
+        else this.hands(null);
+        return pose;
       },
-    ];
+    };
+    const standUp: Shot = {
+      dur: WAKE_T.look - WAKE_T.stretch, ease: linear, noCollide: true, drift: 1.0, hideSelf: true,
+      pose: (k, t) => {
+        const up = smoother(Math.min(1, k * 1.4));
+        const eye = sitEye().lerp(standEyeP(), up);
+        // hungover sway
+        eye.addScaledVector(side0, Math.sin(t * 1.4) * 0.035 * (0.4 + up));
+        const look = eye.clone().addScaledVector(fwd0, 3).addScaledVector(side0, Math.sin(t * 0.8) * 0.25).add(V(0, 0.15 - up * 0.2 + Math.sin(t * 1.1) * 0.05, 0));
+        return { p: eye, look, fov: 60 + up * 2, roll: Math.sin(t * 1.4) * 0.025 };
+      },
+    };
+    const lookAround: Shot = {
+      dur: WAKE_T.end - WAKE_T.look, ease: linear, noCollide: true, drift: 0.8, hideSelf: true,
+      pose: (k, t) => {
+        const eye = standEyeP();
+        eye.addScaledVector(side0, Math.sin(t * 1.2) * 0.02);
+        // left… right… then onto the old man and his cart (push in a little)
+        const ang = k < 0.6 ? Math.sin(k / 0.6 * Math.PI * 1.5) * 0.75 : 0;
+        const dirA = fwd0.clone().applyAxisAngle(V(0, 1, 0), ang);
+        const scan = eye.clone().addScaledVector(dirA, 4).add(V(0, -0.1, 0));
+        const tgt = lookTarget();
+        const lk = smoother(THREE.MathUtils.clamp((k - 0.5) / 0.35, 0, 1));
+        const look = scan.lerp(tgt, lk);
+        finalLook = look.clone();
+        return { p: eye, look, fov: 62 - lk * 10 };
+      },
+    };
+    const shots: Shot[] = [pov, pushUp, standUp, lookAround];
+    (this as any).wakeLook = () => finalLook;
     this.cine.play('wake', shots, { handBack: 1.0, onEnd: () => this.endWake() });
   }
 
@@ -344,7 +398,16 @@ export class IntroLocal {
     (game.engine.post as any).setDOF?.(false);
     if (this.cine.current === 'wake' && this.cine.active) this.cine.stop(0.9);
     const pl = game.player;
-    if (pl) { pl.pitch = 0.05; if (pl.mode !== 'play' && !this.cine.active) pl.setMode('play'); }
+    this.hands(null);
+    if (pl) {
+      const look: THREE.Vector3 | null = (this as any).wakeLook?.() ?? null;
+      const eye = V(pl.pos.x, pl.pos.y + pl.eye, pl.pos.z);
+      if (look) {
+        const d = look.clone().sub(eye);
+        if (d.lengthSq() > 1e-4) { d.normalize(); pl.yaw = Math.atan2(-d.x, -d.z); pl.pitch = THREE.MathUtils.clamp(Math.asin(d.y), -0.5, 0.5); }
+      } else pl.pitch = 0.05;
+      if (pl.mode !== 'play' && !this.cine.active) pl.setMode('play');
+    }
     this.hang = 1;
   }
 
@@ -491,6 +554,8 @@ export class IntroLocal {
     if (!pl || !game.scene || game.g.scene !== 'world') return;
     if (this.wakeOn) this.wakeT += Math.min(raw, 0.1);
     this.cine.late(raw);
+    // scripted first-person hands belong to one shot: drop them as soon as that shot is over
+    if (this.handsOwner && (!this.cine.active || this.cine.current !== this.handsOwner)) this.hands(null);
     // safety: if something else grabbed the camera mid-wake, never leave the screen black
     if (this.wakeOn && !this.cine.active && this.wakeT > 0.3) this.endWake();
     if (this.cine.active) return;
@@ -505,6 +570,133 @@ export class IntroLocal {
       cam.position.x += Math.sin(this.time * 0.43) * 0.016 * k;
       if (k < 0.75 && k + raw / 24 >= 0.75) post.setDOF(false);
     }
+  }
+
+  // ------------------------------------------------------------------ quick-time events (first person, your hands)
+
+  /** scripted first-person hands (null = back to normal); `owner` = the shot they belong to */
+  private hands(o: HandOverride | null, owner?: string) {
+    const items: any = this.game.items;
+    if (!items?.setHandPose) return;
+    if (!o) { if (this.handsOwner) { this.handsOwner = null; items.setHandPose(null); } return; }
+    this.handsOwner = owner ?? this.cine.current;
+    items.setHandPose(o);
+  }
+
+  private onQte(d: QteMsg) {
+    const game = this.game;
+    const me = game.localPlayerId;
+    if (d.to !== me && game.state.get(d.to)) return;
+    const runner: any = (game as any).qte;
+    const answer = (ok: boolean) => game.intent('intro.qte', { id: d.id, ok });
+    if (!runner || !game.player) { answer(true); return; }
+    const fx: QteFx = { thrust: 0, prog: 0, held: false, ok: -1, t: 0, end: 0 };
+    const shot = this.qteShot(d, fx);
+    if (shot) {
+      if (this.wakeOn) this.endWake();
+      this.cine.play('qte_' + d.beat, [shot], { handBack: 0.7 });
+    }
+    this.qteOn = true;
+    const hit: Record<string, string> = { push: 'body_thud', freeze: 'heartbeat_slow', sneak: 'anime_pop', shake: 'slap_light', dog: 'anime_punch' };
+    runner.run({
+      kind: d.kind, key: d.key, label: d.label, sec: d.sec, need: d.need, timing: d.timing, slow: d.slow, hit: hit[d.beat],
+      onPress: (k: number) => {
+        fx.prog = k;
+        if (d.kind === 'mash') {
+          fx.thrust = 1;
+          this.cine.shake(0.45);
+          play(['wheel_squeak'], { vol: 0.32, pitch: 0.85 + Math.random() * 0.3 });
+          if (Math.random() < 0.35) play(['grunt'], { vol: 0.35 });
+        }
+      },
+      onTick: (k: number, held: boolean) => { fx.prog = k; fx.held = held; },
+    }).then((ok: boolean) => {
+      fx.ok = ok ? 1 : 0;
+      fx.end = fx.t;
+      this.qteOn = false;
+      if (ok && (d.beat === 'push' || d.beat === 'dog')) this.cine.shake(0.9);
+      answer(ok);
+    });
+  }
+
+  /** the first-person shot for a QTE beat (camera at your eyes, your hands doing it) */
+  private qteShot(d: QteMsg, fx: QteFx): Shot | null {
+    const game = this.game;
+    const pl = game.player!;
+    const g: any = game.g;
+    const eyeP = () => V(pl.pos.x, pl.pos.y + pl.eye, pl.pos.z);
+    const cart = () => game.state.all('cart')[0] ?? null;
+    // cart-local → world (+X = handle end, +Z = side), on the replicated cart
+    const cw = (lx: number, ly: number, lz: number) => {
+      const c = cart();
+      if (!c?.p) return null;
+      const o = game.views.objectOf(c.id);
+      const base = o ? o.getWorldPosition(V()) : V(c.p[0], c.p[1], c.p[2]);
+      const y = o ? o.rotation.y : (c.yaw ?? 0), cs = Math.cos(y), sn = Math.sin(y);
+      return base.add(V(lx * cs + lz * sn, ly, -lx * sn + lz * cs));
+    };
+    const dur = d.sec + 1.4;
+    const done = () => fx.ok >= 0;
+    const tick = (dt: number) => { fx.t += dt; fx.thrust = Math.max(0, fx.thrust - dt * 6); };
+    let lastT = 0;
+    const step = (t: number) => { const dt = Math.max(0, t - lastT); lastT = t; tick(dt); };
+    const cartBeat = d.beat === 'push' || d.beat === 'sneak' || d.beat === 'freeze';
+    if (cartBeat && cart()) {
+      let turn = 0;
+      return {
+        dur, ease: linear, noCollide: true, drift: 0.5, hideSelf: true,
+        pose: (_k, t) => {
+          step(t);
+          const eye0 = cw(1.66, 0, 0);
+          if (!eye0) return null;
+          eye0.y = pl.pos.y + pl.eye * 0.97;
+          // leaning into the handle: each press thrusts you forward, holding creeps you on
+          const lean = d.beat === 'push' ? 0.05 + fx.thrust * 0.07 + fx.prog * 0.06 : d.beat === 'sneak' ? 0.04 + (fx.held ? 0.03 + Math.sin(fx.t * 7) * 0.008 : 0) : 0.03;
+          const toCart = cw(0, 0, 0)!.sub(eye0).setY(0).normalize();
+          const eye = eye0.clone().addScaledVector(toCart, lean);
+          if (d.beat === 'sneak') eye.y -= 0.12;     // hunched
+          let look = cw(-2.6, 0.45, 0)!;
+          // he stirs: snap your head to him and stare (zoom in)
+          if (d.beat === 'freeze') {
+            const o = this.entHead(g.introOld);
+            turn = Math.min(1, turn + 0.08);
+            if (o) look = look.lerp(o.add(V(0, -0.2, 0)), smoother(turn));
+            if (done() && fx.ok === 1) look.y += Math.sin(fx.t * 3) * 0.01;
+          }
+          const pose: Pose = { p: eye, look, fov: d.beat === 'freeze' ? 60 - smoother(turn) * 18 : 62 };
+          // both hands on the handle at the bottom of the frame; each press shoves them forward
+          const shove = d.beat === 'push' ? fx.thrust : d.beat === 'sneak' && fx.held ? 0.25 + Math.sin(fx.t * 7) * 0.1 : 0;
+          if (d.beat !== 'freeze' || smoother(turn) < 0.6) this.hands(twoHands(0.2, -0.235 + shove * 0.015, -0.45 - shove * 0.07, QTE_ROLL.handle), 'qte_' + d.beat);
+          else this.hands(null);
+          return pose;
+        },
+      };
+    }
+    if (d.beat === 'shake' || d.beat === 'dog') {
+      const tgtId: number | null = d.beat === 'shake' ? g.introOld : (d.target ?? null);
+      return {
+        dur, ease: linear, noCollide: true, drift: 0.6, hideSelf: true,
+        pose: (_k, t) => {
+          step(t);
+          const eye = eyeP();
+          const s = tgtId != null ? subject(game, tgtId) : null;
+          let aim: THREE.Vector3 | null = null;
+          if (d.beat === 'shake' && tgtId != null) {
+            const r = rigOf(game, tgtId);
+            aim = r?.attach ? r.attach('hand_r').getWorldPosition(V()) : (this.entHead(tgtId)?.add(V(0, -0.65, 0)) ?? null);
+          } else if (s) aim = s.pos.clone().add(V(0, 0.45, 0));
+          const look = aim ? aim.clone().lerp(s ? s.head : aim, d.beat === 'shake' ? 0.45 : 0.2) : eye.clone().add(V(0, -0.2, -2));
+          const pose: Pose = { p: eye, look, fov: d.beat === 'dog' ? 50 : 54 };
+          // right hand: ready low in front → reaching out as the prompt runs; lunges forward on success
+          let reach = d.beat === 'shake' ? (done() ? (fx.ok ? 1 : 0.1) : Math.min(0.6, fx.prog * 0.75)) : (done() ? (fx.ok ? 1 : 0.3) : 0.1);
+          if (done()) reach *= Math.min(1, (fx.t - fx.end) * 5 + 0.3);
+          const grip = V(0.2 - reach * 0.1, -0.25 + reach * 0.1, -0.42 - reach * 0.3);
+          this.hands({ r: { grip, toElbow: V(0.35, -0.5, 0.8).normalize(), roll: d.beat === 'shake' ? QTE_ROLL.shake : QTE_ROLL.grab }, l: null }, 'qte_' + d.beat);
+          return pose;
+        },
+      };
+    }
+    return null;
   }
 
   // ------------------------------------------------------------------ expressions, mouths, flashlight, title card
@@ -856,5 +1048,19 @@ export class IntroLocal {
     }
   }
 }
+
+interface QteMsg { id: number; to: number; beat: string; kind: 'tap' | 'mash' | 'hold'; key: string; label: TL; sec: number; need?: number; timing?: boolean; slow?: number; target?: number }
+interface QteFx { thrust: number; prog: number; held: boolean; ok: -1 | 0 | 1; t: number; end: number }
+/** forearm roll of the scripted hands (tuned on screen) */
+export const QTE_ROLL = { handle: -1.2, shake: -1.2, grab: -1.2, floor: -1.2 };
+/** both hands in camera space, mirrored (same forearm direction as the gameplay two-handed carry) */
+function twoHands(x: number, y: number, z: number, roll: number): HandOverride {
+  return {
+    r: { grip: new THREE.Vector3(x, y, z), toElbow: new THREE.Vector3(0.35, -0.55, 0.75).normalize(), roll },
+    l: { grip: new THREE.Vector3(-x, y, z), toElbow: new THREE.Vector3(-0.35, -0.55, 0.75).normalize(), roll },
+  };
+}
+if (typeof window !== 'undefined') (window as any).__qteRoll = QTE_ROLL;
+const _mq = new THREE.Matrix4();
 
 function esc(s: string) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!)); }

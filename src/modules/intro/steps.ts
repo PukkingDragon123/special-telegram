@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Game } from '../../game/game';
 import type { Ent } from '../../sim/state';
 import { dist2D, params, TL } from '../../core/util';
-import { CAUGHT, CUSTOMER, DEAL, DOG, OLDMAN_NAME, OLD_ZZZ, PAY, SNEAK, WAKE, pick } from './lines';
+import { CAUGHT, CUSTOMER, DEAL, DOG, OLDMAN_NAME, OLD_ZZZ, PAY, QTE, SNEAK, WAKE, pick } from './lines';
 import { anchor, nsfx, playAnim, singletLook } from './util';
 import { LessonHost } from './tutorial-lesson';
 
@@ -53,6 +53,9 @@ export class IntroHost {
   private spd = new Map<number, { p: number[]; v: number }>();
   private barkT = 0;
   private ask: { kind: string; to: number; n: number; until: number; cb: (i: number) => void } | null = null;
+  /** pending quick-time event (one player answers with intro.qte) */
+  private qteAsk: { id: number; to: number; until: number; cb: (ok: boolean) => void } | null = null;
+  private qteSeq = 0;
   private custWaitT = 0;
   private served = false;
   readonly lesson: LessonHost;
@@ -64,6 +67,12 @@ export class IntroHost {
     game.onIntent('intro.skip', () => this.skipAll());
     game.onIntent('intro.pick', (pl, d: { kind: string; i: number }) => this.picked(pl, d));
     game.onIntent('intro.serve', (pl, d: { item?: number }) => this.serve(pl, d.item));
+    game.onIntent('intro.qte', (pl, d: { id: number; ok: boolean }) => {
+      const a = this.qteAsk;
+      if (!a || a.id !== d?.id || (pl.id !== a.to && this.game.state.get(a.to))) return;
+      this.qteAsk = null;
+      a.cb(!!d.ok);
+    });
     game.events.on('player:joined', (pl: Ent) => this.onJoin(pl));
     game.events.on('player:left', (pl: Ent) => this.onLeave(pl));
     game.events.on('world:ready', () => { this.worldReady = true; this.waitCart = 0; });
@@ -105,6 +114,7 @@ export class IntroHost {
     this.stepT = 0;
     this.jobs = [];
     this.ask = null;
+    this.qteAsk = null;
     this.nearT.clear();
     if (step === 'wake') { this.caught = false; this.finishing = false; this.dogPhase = ''; this.served = false; this.noise = 0; }
     const cap = CLOCK_CAP[step];
@@ -280,6 +290,8 @@ export class IntroHost {
     }
     // pending choice timed out → default answer
     if (this.ask && this.stepT > this.ask.until) { const a = this.ask; this.ask = null; a.cb(-1); }
+    // quick-time event never answered (player left, tab hidden…) → counts as a fail
+    if (this.qteAsk && this.stepT > this.qteAsk.until) { const a = this.qteAsk; this.qteAsk = null; a.cb(false); }
     switch (g.introStep) {
       case 'wake': case 'sneak': {
         const o = this.old();
@@ -417,13 +429,83 @@ export class IntroHost {
   // ------------------------------------------------------------------ caught: squeak → flashlight → lecture → excuses
 
   private caughtScene() {
-    const game = this.game;
     const pl = this.culprit();
     const o = this.old() ?? (this.spawnOld(), this.old());
     if (!pl || !o) { this.go('deal'); return; }
+    if ((this as any).wokeByNoise) this.caughtMain(true);
+    else this.steal();
+  }
+
+  /** move the cart along its push direction (the old man's cart stays his until the handover) */
+  private nudgeCart(d: number) {
+    const c = this.cart();
+    if (!c?.p) return;
+    const y = c.yaw ?? 0;
+    c.p = [c.p[0] + Math.cos(y) * d, c.p[1], c.p[2] - Math.sin(y) * d];
+  }
+
+  /**
+   * Stealing the cart as quick-time events, all in first person (local.ts films them from your eyes with your
+   * hands on the handle): MASH Space to get the heavy cart rolling (a funny fail retries) → he stirs: TAP C to
+   * freeze (miss = he wakes up → caught by noise) → HOLD Shift to ease it past him → …and the left wheel squeaks
+   * anyway (the original caught scene).
+   */
+  private steal() {
+    const game = this.game;
+    const pl = this.culprit();
+    const o = this.old();
+    if (!pl || !o) { this.caughtMain(false); return; }
+    const by = pl.id;
+    playAnim(game, pl, 'push_cart', true);
+    this.think(by, QTE.pushStart);
+    let tries = 0;
+    const push = () => {
+      this.qte(by, { beat: 'push', kind: 'mash', key: 'Space', label: QTE.pushQ, sec: 4.2, need: 9 }, (ok) => {
+        if (!ok && tries < 2) {
+          this.think(by, QTE.pushFail[tries++]);
+          nsfx(game, ['grunt', 'tug_strain'], this.culprit()?.p ?? null, { vol: 0.7 });
+          this.after(1.6, push);
+          return;
+        }
+        this.nudgeCart(0.32);
+        nsfx(game, ['wheel_squeak'], this.cart()?.p ?? null, { vol: 0.3 });
+        this.think(by, QTE.pushOk);
+        this.after(1.1, stir);
+      });
+    };
+    const stir = () => {
+      const old = this.old();
+      if (!old) { this.caughtMain(false); return; }
+      this.say(old, pick(SNEAK.stir), 2.2, 'thought');
+      this.expr(old.id, 'sleepy', 2.2);
+      nsfx(game, ['snore_snort', 'grunt', 'yawn'], old.p, { vol: 0.7 });
+      this.qte(by, { beat: 'freeze', kind: 'tap', key: 'KeyC', label: QTE.freezeQ, sec: 1.6, slow: 0.3 }, (ok) => {
+        if (!ok) {
+          (this as any).wokeByNoise = true;
+          this.think(by, QTE.freezeFail);
+          this.after(0.4, () => this.caughtMain(true));
+          return;
+        }
+        this.think(by, QTE.freezeOk);
+        this.after(1.5, sneak);
+      });
+    };
+    const sneak = () => {
+      this.qte(by, { beat: 'sneak', kind: 'hold', key: 'ShiftLeft', label: QTE.sneakQ, sec: 5.5, need: 2.4, slow: 0.75 }, (ok) => {
+        if (ok) { this.nudgeCart(0.3); this.think(by, QTE.sneakOk); this.after(1.3, () => this.caughtMain(false)); }
+        else { this.think(by, QTE.sneakFail); this.after(0.3, () => this.caughtMain(false)); }
+      });
+    };
+    this.after(0.6, push);
+  }
+
+  private caughtMain(woke: boolean) {
+    const game = this.game;
+    const pl = this.culprit();
+    const o = this.old();
+    if (!pl || !o) { this.go('deal'); return; }
     const by = pl.id;
     const others = () => game.players().filter((p) => p.id !== by);
-    const woke = !!(this as any).wokeByNoise;
     // 1. the squeak (the left wheel he warned about forty years ago)
     if (!woke) {
       playAnim(game, pl, 'push_cart', false);
@@ -431,7 +513,7 @@ export class IntroHost {
       if (c?.p) {
         const y = c.yaw ?? 0;
         c.p = [c.p[0] + Math.cos(y) * 0.28, c.p[1], c.p[2] - Math.sin(y) * 0.28];
-        nsfx(game, ['wheel_squeak', 'cart_squeak', 'metal_creak', 'door_creak'], c.p, { vol: 1 });
+        nsfx(game, ['wheel_squeak', 'squeaky_toy'], c.p, { vol: 1 });
       }
       this.think(by, CAUGHT.squeak);
       this.expr(by, 'scared', 2);
@@ -538,8 +620,9 @@ export class IntroHost {
     const to = new THREE.Vector3(pl.p[0], o.p[1], pl.p[2]).addScaledVector(dir, 0.82);
     game.npcs.go(o, to, { speed: 1, direct: true, onArrive: () => { const p = this.culprit(); if (p?.p) game.npcs.faceTo(o, p.p); } });
     this.say(o, DEAL.shake, 2.6, 'shout');
-    this.cine('d_shake', { by: pl.id, old: o.id });
-    this.after(0.9, () => {
+    // QTE: grab his hand when the closing ring hits the key (miss → he slaps your hand, one more go)
+    const shake = () => {
+      this.cine('d_shake', { by: pl.id, old: o.id });
       const p = this.culprit();
       if (p?.p) game.npcs.faceTo(o, p.p);
       playAnim(game, o, 'handshake', false);
@@ -547,10 +630,34 @@ export class IntroHost {
       this.expr(o.id, 'happy', 3);
       if (p) this.expr(p.id, 'happy', 3);
       nsfx(game, ['handshake', 'clap_single', 'slap_light', 'whoosh_swing'], o.p, { vol: 0.8 });
-    });
-    this.after(1.7, () => game.emit('intro:card', { title: DEAL.card, sub: DEAL.cardSub }));
-    this.after(2.6, () => this.think(pl.id, DEAL.shakeThink));
-    this.after(5.6, () => this.go('pay'));
+      this.after(0.8, () => game.emit('intro:card', { title: DEAL.card, sub: DEAL.cardSub }));
+      this.after(1.7, () => this.think(pl.id, DEAL.shakeThink));
+      this.after(4.7, () => this.go('pay'));
+    };
+    const ask = (n: number) => {
+      playAnim(game, o, 'handshake', false);
+      this.qte(pl.id, { beat: 'shake', kind: 'tap', key: 'KeyE', label: QTE.shakeQ, sec: 2.0, timing: true, slow: 0.45 }, (ok) => {
+        if (ok || n >= 1) { shake(); return; }
+        nsfx(game, ['slap_hard', 'slap_light'], o.p, { vol: 0.8 });
+        this.say(o, QTE.shakeMiss, 2.6, 'shout');
+        playAnim(game, o, 'angry', false);
+        this.expr(o.id, 'angry', 2.5);
+        this.think(pl.id, QTE.shakeMissThink);
+        this.after(2.4, () => ask(n + 1));
+      });
+    };
+    this.after(0.9, () => ask(0));
+  }
+
+  // ------------------------------------------------------------------ quick-time events (one player answers)
+
+  /** Ask player `to` for a QTE (their peer shows it + films it first person, see local.ts onQte). */
+  private qte(to: number, spec: { beat: string; kind: 'tap' | 'mash' | 'hold'; key: string; label: TL; sec: number; need?: number; timing?: boolean; slow?: number; target?: number }, cb: (ok: boolean) => void) {
+    if (this.qteAsk) { const a = this.qteAsk; this.qteAsk = null; a.cb(false); }
+    const id = ++this.qteSeq;
+    // stepT is game time (slow-motion slows it): the generous margin covers the prompt + the round trip
+    this.qteAsk = { id, to, until: this.stepT + spec.sec + 6, cb };
+    this.game.emit('intro:qte', { id, to, ...spec });
   }
 
   // ------------------------------------------------------------------ choices (the culprit picks on their screen)
@@ -778,6 +885,14 @@ export class IntroHost {
         game.emit('intro:dogEat', { dog: e.id, cart: cart.id });
         this.cine('dog_eat', { dog: e.id, cart: cart.id, by: this.culprit()?.id ?? null });
         shock();
+        // QTE: snatch the pork back (the dog wins either way — you get the empty bag)
+        const by = this.culprit()?.id;
+        if (by != null) this.after(0.5, () => this.qte(by, { beat: 'dog', kind: 'tap', key: 'KeyE', label: QTE.dogQ, sec: 1.5, slow: 0.3, target: e.id }, (ok) => {
+          this.think(by, ok ? QTE.dogOk : QTE.dogFail);
+          const pl = this.game.state.get(by);
+          if (pl) { playAnim(game, pl, ok ? 'tug' : 'shrug', false); this.expr(by, ok ? 'smug' : 'angry', 2.5); }
+          nsfx(game, ok ? ['plastic_bag_rustle', 'grunt'] : ['body_thud', 'bonk'], pl?.p ?? null, { vol: 0.7 });
+        }));
         dog.eat(3.6, () => {
           eatNow();
           dog.bark(1);
