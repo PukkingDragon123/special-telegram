@@ -84,19 +84,20 @@ class VoiceSys {
   }
 
   /** prefetch clips for lines that are about to play (cutscene beats) */
-  prefetch(texts: (string | undefined)[]) { for (const t of texts) if (t) { const e = this.man[voiceKey(t)]; if (e) this.buffer(e[0]); } }
+  prefetch(texts: (string | undefined)[]) { for (const t of texts) if (t) { const e = this.man[voiceKey(t)]; if (e) this.buffer(e[0], true); } }
 
-  private buffer(file: string) {
+  private buffer(file: string, low = false) {
     let p = this.bufs.get(file);
+    if (p && !low) Sound.bump('v:' + file);
     if (!p) {
       const ctx = Sound.ctx;
       if (!ctx) return Promise.resolve(null);   // audio not started yet: don't cache the miss
       p = fetch(asset('audio/voice/' + file))
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
-        .then((ab) => ctx.decodeAudioData(ab))
+        .then((ab) => Sound.decode(ab, low, 'v:' + file))
         .catch(() => null);
       this.bufs.set(file, p);
-      if (this.bufs.size > 160) { const first = this.bufs.keys().next().value; if (first !== undefined && first !== file) this.bufs.delete(first); }
+      if (this.bufs.size > 400) { const first = this.bufs.keys().next().value; if (first !== undefined && first !== file) this.bufs.delete(first); }
     }
     return p;
   }

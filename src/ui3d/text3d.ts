@@ -548,7 +548,8 @@ varying float vT3dGlint;
 varying float vT3dKv;
 varying vec2 vT3dP;
 mat3 t3dR; vec3 t3dSc; vec3 t3dO;
-float t3dBack(float t){ float s = 2.2; t -= 1.0; return 1.0 + (s + 1.0) * t * t * t + s * t * t; }
+// glyph pop-in scale: plain ease-out, NO overshoot (lines used to bounce in letter by letter)
+float t3dBack(float t){ float u = 1.0 - t; return 1.0 - u * u * u; }
 void t3dSetup(){
   float seed = fract(sin(aGlyph.x * 12.9898 + aGlyph.y * 78.233) * 43758.5453);
   float ka = clamp((uT3dTime - aGlyph.z) / uT3dA.x, 0.0, 1.0);
@@ -850,7 +851,7 @@ export class Text3D extends THREE.Group {
       key: o.keyLight ?? 0.45, shadow: o.shadow ?? 0, bevelFace: !!o.bevelFace,
       a: [a.pop ?? 0.32, a.vanish ?? 0.28, 0, a.shake ?? 0],
       b: [a.rise ?? 0.35, a.drift ?? 0.5, a.spin ?? 1, o.bevelFace ? 0.9 : 0.35],
-      c: [a.wave ?? 0, a.squash ?? 1, 0, a.dissolve === false ? 0 : 1],
+      c: [a.wave ?? 0, 0 /* squash & stretch off: steady lettering */, 0, a.dissolve === false ? 0 : 1],
     });
   }
 

@@ -1,70 +1,70 @@
 {
  "items": [
   {
-   "id": "casino_drama",
-   "file": "casino_drama.webp",
+   "id": "casino_baccarat",
+   "file": "casino_baccarat.webp",
    "cat": "casino",
-   "aspect": 0.708
+   "aspect": 0.7075
   },
   {
-   "id": "casino_pose",
-   "file": "casino_pose.webp",
+   "id": "casino_muaytv",
+   "file": "casino_muaytv.webp",
    "cat": "casino",
-   "aspect": 0.708
+   "aspect": 0.7075
   },
   {
-   "id": "casino_wanted",
-   "file": "casino_wanted.webp",
+   "id": "casino_notice",
+   "file": "casino_notice.webp",
    "cat": "casino",
-   "aspect": 0.708
-  },
-  {
-   "id": "election",
-   "file": "election.webp",
-   "cat": "poster",
-   "aspect": 0.708
+   "aspect": 0.7075
   },
   {
    "id": "fight_night",
    "file": "fight_night.webp",
    "cat": "poster",
-   "aspect": 0.708
+   "aspect": 0.7075
+  },
+  {
+   "id": "gym",
+   "file": "gym.webp",
+   "cat": "poster",
+   "aspect": 0.7075
   },
   {
    "id": "lukthung",
    "file": "lukthung.webp",
    "cat": "poster",
-   "aspect": 0.708
-  },
-  {
-   "id": "meme_distracted",
-   "file": "meme_distracted.webp",
-   "cat": "poster",
-   "aspect": 0.708
+   "aspect": 0.7075
   },
   {
    "id": "meme_expect",
    "file": "meme_expect.webp",
    "cat": "poster",
-   "aspect": 0.708
-  },
-  {
-   "id": "meme_nope",
-   "file": "meme_nope.webp",
-   "cat": "poster",
-   "aspect": 0.708
+   "aspect": 0.7075
   },
   {
    "id": "movie",
    "file": "movie.webp",
    "cat": "poster",
-   "aspect": 0.708
+   "aspect": 0.7075
+  },
+  {
+   "id": "night_market",
+   "file": "night_market.webp",
+   "cat": "poster",
+   "aspect": 0.7075
   },
   {
    "id": "shop_thanks",
    "file": "shop_thanks.webp",
    "cat": "shop",
-   "aspect": 0.708
+   "aspect": 0.7075
+  },
+  {
+   "id": "wanted_dog",
+   "file": "wanted_dog.webp",
+   "cat": "poster",
+   "aspect": 0.7075
   }
  ]
 }

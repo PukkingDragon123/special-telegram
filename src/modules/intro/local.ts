@@ -208,7 +208,7 @@ export class IntroLocal {
     const game = this.game;
     const g: any = game.g;
     this.time += dt;
-    if (g.scene !== 'world' || !game.scene) return;
+    if (g.scene !== 'world' || !game.scene) { game.ui.subtitlesOnly = false; return; }
     // safety: depth of field is only for cutscene shots — if a shot was cut short (step jumped ahead, skip, slow
     // client), never leave the blur running in gameplay (blurry view + an expensive pass every frame)
     {
@@ -223,6 +223,8 @@ export class IntroLocal {
       this.onStep(g.introStep, prev);
     }
     if (isIntroActive(g.introStep)) this.liveObjectives();
+    // cutscene shots show their own screen subtitles (subtitle()): no 3D words for the same spoken lines
+    game.ui.subtitlesOnly = this.cine.active && isIntroActive(g.introStep);
     // monologue (needs the old man / cart for context)
     const old = game.state.get(g.introOld);
     this.mono.frame(dt, g.introStep, { old: old?.p ? V(old.p[0], old.p[1], old.p[2]) : null, cart: this.cartPos(0), oldAsleep: old?.posture === 'floor' });

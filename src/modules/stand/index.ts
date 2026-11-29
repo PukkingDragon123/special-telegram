@@ -228,10 +228,10 @@ class StandShow {
         if (!m.userData.standGhost) {
           m.userData.standGhost = true;
           m.transparent = true;
-          if (m.emissive) { m.emissive.set(0x7a2a4a); m.emissiveIntensity = 0.35; }
+          if (m.emissive) { m.emissive.set(0x000000); m.emissiveIntensity = 0; }
           m.needsUpdate = true;
         }
-        m.opacity = 0.78 * k;
+        m.opacity = 0.88 * k;
       }
       o.castShadow = false;
     });
@@ -250,7 +250,7 @@ class StandShow {
     if (!this.smoke.group.parent) game.scene.add(this.smoke.group);
     const rig = this.ensureRig();
     if (rig && !rig.root.parent) game.scene.add(rig.root);
-    if (rig && !this.aura.points.parent) rig.root.add(this.aura.points);
+    // (no floating pink motes: they read as generic 'magic' fx, not manga)
     this.ghost(0);
     rig?.play('cine_cross' as any, { loop: true, fade: 0.1 });
     this.cam0.p.copy(game.camera.position);

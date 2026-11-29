@@ -18,7 +18,9 @@ man = json.load(open(manp)) if os.path.exists(manp) else {}
 torch.set_num_threads(int(os.environ.get('THREADS', '3')))
 torch.manual_seed(7)
 m = VitsModel.from_pretrained('facebook/mms-tts-tha').eval()
-m.noise_scale = 0.55; m.noise_scale_duration = 0.7; m.speaking_rate = 1.08
+# speaking_rate < 1 = slower, natively (VITS duration scaling, no time-stretch artefacts). 1.08 read too fast.
+# (VitsModel copies these from its config at init, so set them on the model)
+m.noise_scale = 0.55; m.noise_scale_duration = 0.7; m.speaking_rate = float(os.environ.get('SPEAKING_RATE', '0.8'))
 tok = AutoTokenizer.from_pretrained('facebook/mms-tts-tha')
 SR = m.config.sampling_rate
 todo = [l for g in groups for l in lines if l['g'] == g and l['k'] not in man]

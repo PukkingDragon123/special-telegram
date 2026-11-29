@@ -34,6 +34,8 @@ export interface SoundHandle {
 
 interface ManifestEntry { files?: string[]; file?: string; vol?: number; loop?: boolean; cat?: string; pitchVar?: number; desc?: string }
 
+const _lp = new THREE.Vector3(), _lq = new THREE.Quaternion(), _ls = new THREE.Vector3(), _lf = new THREE.Vector3(), _lu = new THREE.Vector3();
+
 const NULL_HANDLE: SoundHandle = { key: '', stop() {}, setPos() {}, setVolume() {}, setPitch() {}, playing: false };
 
 class AudioSys {
@@ -93,16 +95,64 @@ class AudioSys {
 
   private files(e: ManifestEntry) { return e.files ?? (e.file ? [e.file] : []); }
 
-  private buffer(file: string): Promise<AudioBuffer | null> {
+  private buffer(file: string, low = false): Promise<AudioBuffer | null> {
     let p = this.buffers.get(file);
+    if (p && !low) this.bump(file);
     if (!p) {
       p = fetch(asset('audio/' + file.replace(/^audio\//, '')))
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
-        .then((ab) => this.ctx!.decodeAudioData(ab))
+        .then((ab) => this.decode(ab, low, file))
         .catch((e) => { console.warn('[audio] failed', file, e); return null; });
       this.buffers.set(file, p);
     }
     return p;
+  }
+
+  /**
+   * Decode queue. Every decodeAudioData hands the main thread a full PCM copy (a 38 s ambience loop is ~15 MB of
+   * float samples): six of them landing in the same frame (the world's night layers starting at the wake-up) was a
+   * visible hitch + GC. Now at most two decode at a time, sounds needed NOW jump ahead of background preloads,
+   * and each finished decode is reported to the hitch log when it is slow.
+   */
+  private decQ: { ab: ArrayBuffer; low: boolean; tag: string; res: (b: AudioBuffer | null) => void }[] = [];
+  private decoding = 0;
+  /** files asked for "now" while their background fetch was still running */
+  private urgent = new Set<string>();
+  /** a sound is needed now: move its queued background decode to the front */
+  bump(tag: string) {
+    const i = this.decQ.findIndex((j) => j.tag === tag);
+    if (i < 0) { this.urgent.add(tag); return; }
+    const [j] = this.decQ.splice(i, 1);
+    j.low = false;
+    this.decQ.unshift(j);
+    this.pumpDecode();
+  }
+  decode(ab: ArrayBuffer, low = false, tag = ''): Promise<AudioBuffer | null> {
+    if (tag && this.urgent.delete(tag)) low = false;
+    return new Promise((res) => {
+      const job = { ab, low, tag, res };
+      if (low) this.decQ.push(job); else { const i = this.decQ.findIndex((j) => j.low); if (i < 0) this.decQ.push(job); else this.decQ.splice(i, 0, job); }
+      this.pumpDecode();
+    });
+  }
+  private pumpDecode() {
+    const ctx = this.ctx;
+    if (!ctx) { for (const j of this.decQ.splice(0)) j.res(null); return; }
+    while (this.decoding < 2 && this.decQ.length) {
+      const j = this.decQ.shift()!;
+      this.decoding++;
+      ctx.decodeAudioData(j.ab).then((b) => j.res(b), () => j.res(null)).finally(() => {
+        this.decoding--;
+        // background preloads: one per frame at most, so their main-thread copies never stack up
+        if (this.decQ.length && this.decQ[0].low) setTimeout(() => this.pumpDecode(), 16); else this.pumpDecode();
+      });
+    }
+  }
+
+  /** Background preload (lowest priority): long ambience / music loops and lines that are coming up. */
+  warm(keys: string[]) {
+    if (!this.ctx) return;
+    for (const k of keys) { const e = this.manifest[k]; if (e) for (const f of this.files(e)) this.buffer(f, true); }
   }
 
   /** Preload keys (e.g. at scene start) so the first play has no latency. */
@@ -114,10 +164,10 @@ class AudioSys {
   setListener(cam: THREE.Camera) {
     if (!this.ctx) return;
     const L = this.ctx.listener;
-    const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    const p = _lp, q = _lq, s = _ls;
     cam.matrixWorld.decompose(p, q, s);
     this.listenerPos.copy(p);
-    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q), u = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+    const f = _lf.set(0, 0, -1).applyQuaternion(q), u = _lu.set(0, 1, 0).applyQuaternion(q);
     const t = this.ctx.currentTime;
     if (L.positionX) {
       L.positionX.setTargetAtTime(p.x, t, 0.02); L.positionY.setTargetAtTime(p.y, t, 0.02); L.positionZ.setTargetAtTime(p.z, t, 0.02);

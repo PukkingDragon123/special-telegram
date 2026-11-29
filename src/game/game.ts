@@ -1,3 +1,4 @@
+import { Hitch } from '../core/hitch';
 import * as THREE from 'three';
 import { Engine } from '../core/engine';
 import { Emitter } from '../core/events';
@@ -99,6 +100,7 @@ export class Game {
     this.profile = saved ?? { name: 'เฮีย' + Math.floor(Math.random() * 90 + 10), look: null, lookVer: 2 };
     engine.onFixed((f) => this.fixed(f.dt));
     engine.onFrame((f) => this.frame(f.dt, f.rawDt));
+    Hitch.detail = () => [this.staging ? 'staging' : '', (this.g as any)?.introStep ?? ''].filter(Boolean).join('/');
   }
 
   get isHost() { return this.session.isHost; }
@@ -335,9 +337,9 @@ export class Game {
         if (!this.g.paused) this.clock.hostAdvance(step);
         for (const m of this.modules) if (m.hostUpdate) {
           if (this.staging && this.worldOnly(m as any)) continue;
-          const t = this.prof ? performance.now() : 0;
+          const t = performance.now();
           try { m.hostUpdate(this, step); } catch (e) { console.error(`[module ${m.id}] hostUpdate`, e); }
-          if (this.prof) this.profAdd('host:' + m.id, t);
+          this.timed('host:' + m.id, t);
         }
         this.events.emit('host:update', step);
       }
@@ -355,16 +357,24 @@ export class Game {
     }
     for (const m of this.modules) if (m.frame) {
       if (this.staging && this.worldOnly(m as any)) continue;
-      const t = this.prof ? performance.now() : 0;
+      const t = performance.now();
       try { m.frame(this, dt); } catch (e) { console.error(`[module ${m.id}] frame`, e); }
-      if (this.prof) this.profAdd(m.id, t);
+      this.timed(m.id, t);
     }
-    let t = this.prof ? performance.now() : 0;
+    let t = performance.now();
     // background world build: build entity views a few ms at a time instead of updating them
     if (this.staging) this.views.prepareStep(3); else this.views.update(dt);
-    if (this.prof) { this.profAdd('views', t); t = performance.now(); }
+    this.timed('views', t); t = performance.now();
     this.ui.update(rawDt);
-    if (this.prof) { this.profAdd('ui', t); this.prof.frames++; }
+    this.timed('ui', t);
+    if (this.prof) this.prof.frames++;
+  }
+
+  /** per-module timing: the hitch log (always, slow frames only) + the ?prof profiler */
+  private timed(k: string, t0: number) {
+    const ms = performance.now() - t0;
+    if (ms >= 2) Hitch.add(k, ms);
+    if (this.prof) { const p = this.prof; p.ms[k] = (p.ms[k] ?? 0) + ms; }
   }
 
   /** CPU profiler (?prof, or `__hp.game.startProfile()`): mean ms per frame for every module frame / hostUpdate. */
@@ -442,6 +452,8 @@ export function installCoreEvents(game: Game) {
     Sound.play(d.k, { ...(d.o || {}), pos: d.p ? new THREE.Vector3(d.p[0], d.p[1], d.p[2]) : undefined });
   });
   game.on('say', (d: { id: number; text: any; o: SayOpts }) => {
+    // your own thoughts are already the on-screen monologue subtitle (hud): no 3D copy of the same line
+    if (d.id === game.localPlayerId && d.o?.style === 'thought') return;
     const obj = game.views.objectOf(d.id);
     const e = game.state.get(d.id);
     // the speaker's rig: mouth flaps while the line types, expression from the line's mood

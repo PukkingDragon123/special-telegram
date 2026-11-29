@@ -33,11 +33,11 @@ export interface DlgEvents { picked?: number; cont?: boolean; leave?: boolean; b
 
 const LINE: Text3DOpts = {
   font: 'talk', size: 0.043, depth: 0.28, bevel: 0.06, color: 0xfff4de, side: 0x41281a, roughness: 0.35, emissive: 0.42, shadow: 0.65,
-  xray: true, castShadow: false, align: 'left', valign: 'top', lineHeight: 1.36, anim: { pop: 0.26, rise: 0.5, spin: 0.8, vanish: 0.34, drift: 0.5, wave: 0.035, squash: 1.1, glint: 0.55 },
+  xray: true, castShadow: false, align: 'left', valign: 'top', lineHeight: 1.36, anim: { pop: 0.26, rise: 0.08, spin: 0.8, vanish: 0.34, drift: 0.5, squash: 1.1, glint: 0.55 },
 };
 const LINE_EN: Text3DOpts = {
   font: 'ui', size: 0.02, depth: 0.2, bevel: 0.05, color: 0xd9cfbd, side: 0x2c231c, roughness: 0.5, emissive: 0.3, shadow: 0.55,
-  xray: true, castShadow: false, align: 'left', valign: 'top', anim: { pop: 0.22, rise: 0.3, spin: 0.4, vanish: 0.3, drift: 0.3, wave: 0.025, glint: 0.3 },
+  xray: true, castShadow: false, align: 'left', valign: 'top', anim: { pop: 0.22, rise: 0.08, spin: 0.4, vanish: 0.3, drift: 0.3, glint: 0.3 },
 };
 const NAME: Text3DOpts = {
   font: 'heavy', size: 0.032, depth: 0.42, bevel: 0.08, color: 0xffc94a, metalness: 0.5, roughness: 0.3, emissive: 0.35, shadow: 0.6, bevelFace: true,
@@ -223,7 +223,7 @@ export class DialogueView {
       const k = 1 - Math.max(0, d.t) / d.dur;
       if (d.mode === 'picked') {
         // the chosen answer: a little punch, then it lifts away while its letters burn off
-        const punch = 1 + Math.sin(Math.min(1, k * 2.5) * Math.PI) * 0.12;
+        const punch = 1;
         d.obj.scale.setScalar(Math.max(0.001, (d.obj.userData.s0 ??= d.obj.scale.x) * punch));
         d.obj.position.y += dt * 0.06;
         d.obj.position.x += dt * 0.03;
@@ -272,7 +272,7 @@ export class DialogueView {
         const w = Math.max(this.line.width, this.lineEn?.width ?? 0, 0.1);
         cam.getWorldQuaternion(_q);
         const camRight = _cr.set(1, 0, 0).applyQuaternion(_q);
-        const bob = Math.sin(this.t * 1.7) * 0.004 * k;
+        const bob = 0;   // steady (no idle bob)
         holder.position.copy(pR).addScaledVector(camRight, -Math.min(w, LINE_W) * k);
         holder.position.addScaledVector(_cu.set(0, 1, 0).applyQuaternion(_q), bob);
         holder.quaternion.copy(_q);
@@ -332,7 +332,7 @@ export class DialogueView {
       r.scale.setScalar(r.scale.x + (sc - r.scale.x) * Math.min(1, dt * 16));
       const slide = (1 - Math.min(1, Math.max(0, (this.t - c.t0) / 0.32))) ** 2;   // staggered slide-in from the left
       const x = leftX + (hot ? 0.014 : 0) - slide * 0.12;
-      r.position.set(r.position.x ? r.position.x + (x - r.position.x) * Math.min(1, dt * 12) : x, y + c.h / 2 + Math.sin(this.t * 2 + i * 1.3) * 0.0016, zBase + (hot ? 0.025 : 0));
+      r.position.set(r.position.x ? r.position.x + (x - r.position.x) * Math.min(1, dt * 12) : x, y + c.h / 2, zBase + (hot ? 0.025 : 0));
       r.rotation.set(0, 0, 0);
       // plate behind the text block (local origin = left edge, vertical centre)
       c.plate.scale.set(c.w + 0.03, c.h, 1);

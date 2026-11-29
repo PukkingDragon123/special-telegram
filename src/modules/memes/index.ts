@@ -164,7 +164,7 @@ class Memes {
         if (d.by === g.localPlayerId) { this.stamp('CRITICAL!!', 'blood', { x: 0.5, y: 0.2, size: 0.11, life: 0.9, rot: -3 }); this.flash(); }
         this.snd('anime_punch_crit', 0.8, at);
         if (this.ok('wow', 14)) setTimeout(() => this.snd('meme_crowd_wow', 0.45, at), 350);
-      } else if (this.ok('hitword', 0.12)) {
+      } else if (this.ok('hitword', 0.7)) {
         const [w, s] = pick(HIT_WORDS);
         this.sfx(w, at, s, 0.36, 0.85);
         this.snd('anime_punch', 0.55, at);

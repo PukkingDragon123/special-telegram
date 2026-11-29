@@ -97,40 +97,40 @@ interface Live {
 const LOOK: Record<string, Text3DOpts> = {
   say: {
     font: 'talk', size: 0.042, depth: 0.55, bevel: 0.06, color: 0xfff0d2, side: 0x6a3418, roughness: 0.34, emissive: 0.1, shadow: 0.5,
-    maxWidth: 0.92, valign: 'bottom', anim: { pop: 0.3, rise: 0.55, spin: 0.9, vanish: 0.42, drift: 0.55, wave: 0.045, squash: 1.1, glint: 0.55 },
+    maxWidth: 0.92, valign: 'bottom', anim: { pop: 0.3, rise: 0.08, spin: 0, vanish: 0.42, drift: 0.55, glint: 0.55 },
   },
   saySub: {
     font: 'ui', size: 0.018, depth: 0.2, bevel: 0.05, color: 0xefe3cf, side: 0x3b2c22, roughness: 0.5, emissive: 0.14, shadow: 0.45, castShadow: false,
-    maxWidth: 0.92, valign: 'bottom', anim: { pop: 0.25, rise: 0.3, spin: 0.6, vanish: 0.34, drift: 0.4, wave: 0.03, glint: 0.3 },
+    maxWidth: 0.92, valign: 'bottom', anim: { pop: 0.25, rise: 0.08, spin: 0, vanish: 0.34, drift: 0.4, glint: 0.3 },
   },
   shout: {
     font: 'heavy', size: 0.055, depth: 0.6, bevel: 0.07, color: 0xff6526, side: 0x7d1006, roughness: 0.32, emissive: 0.22, shadow: 0.45,
-    maxWidth: 1.05, valign: 'bottom', anim: { pop: 0.16, rise: 0.0, spin: 0.35, vanish: 0.36, drift: 0.3, shake: 0.012, squash: 1.6, glint: 0.9 },
+    maxWidth: 1.05, valign: 'bottom', anim: { pop: 0.16, rise: 0.0, spin: 0, vanish: 0.36, drift: 0.3, glint: 0.9 },
   },
   shoutSub: {
     font: 'ui', size: 0.019, depth: 0.22, bevel: 0.05, color: 0xffd8bf, side: 0x6a1c0c, roughness: 0.45, emissive: 0.2, keyLight: 0.6, shadow: 0.45, castShadow: false,
-    maxWidth: 1.05, valign: 'bottom', anim: { pop: 0.2, rise: 0.2, spin: 0.5, vanish: 0.3, drift: 0.3 },
+    maxWidth: 1.05, valign: 'bottom', anim: { pop: 0.2, rise: 0.08, spin: 0, vanish: 0.3, drift: 0.3 },
   },
   think: {
     font: 'ui', size: 0.04, depth: 0.22, bevel: 0.06, color: 0xf2f3ff, side: 0x262a4a, roughness: 0.5, emissive: 0.05,
     shadow: 0.5, castShadow: false, maxWidth: 0.86, valign: 'bottom',
-    anim: { pop: 0.5, rise: 0.25, spin: 0.5, vanish: 0.5, drift: 0.9, wobble: 0.035, squash: 0.6, glint: 0.3 },
+    anim: { pop: 0.5, rise: 0.08, spin: 0, vanish: 0.5, drift: 0.9, glint: 0.3 },
   },
   thinkSub: {
     font: 'ui', size: 0.017, depth: 0.16, bevel: 0.04, color: 0xe9e1ff, side: 0x7d74ad, roughness: 0.4, emissive: 0.35,
-    opacity: 0.8, castShadow: false, maxWidth: 0.86, valign: 'bottom', anim: { pop: 0.4, rise: 0.2, spin: 0.4, vanish: 0.4, drift: 0.7, wobble: 0.02 },
+    opacity: 0.8, castShadow: false, maxWidth: 0.86, valign: 'bottom', anim: { pop: 0.4, rise: 0.08, spin: 0, vanish: 0.4, drift: 0.7 },
   },
   popup: {
     font: 'heavy', size: 0.058, depth: 0.5, bevel: 0.08, color: 0xffd45a, metalness: 0.85, roughness: 0.24, emissive: 0.08, keyLight: 0.55, shadow: 0.35,
-    bevelFace: true, maxWidth: 1.0, valign: 'middle', anim: { pop: 0.36, rise: 0.5, spin: 1.3, vanish: 0.4, drift: 0.9, squash: 1.3, glint: 0.8 },
+    bevelFace: true, maxWidth: 1.0, valign: 'middle', anim: { pop: 0.36, rise: 0.08, spin: 0, vanish: 0.4, drift: 0.9, glint: 0.8 },
   },
   tag: {
     font: 'ui', size: 0.062, depth: 0.22, bevel: 0.05, color: 0xfffaf0, side: 0x2a231d, roughness: 0.45, emissive: 0.3, shadow: 0.55,
-    xray: true, castShadow: false, maxWidth: 1.3, valign: 'bottom', anim: { pop: 0.22, rise: 0.2, spin: 0.4, vanish: 0.2, drift: 0.2, squash: 0.6, dissolve: false },
+    xray: true, castShadow: false, maxWidth: 1.3, valign: 'bottom', anim: { pop: 0.22, rise: 0.08, spin: 0, vanish: 0.2, drift: 0.2, dissolve: false },
   },
   tagSub: {
     font: 'ui', size: 0.033, depth: 0.16, bevel: 0.04, color: 0xd8cdbb, side: 0x26201b, roughness: 0.5, emissive: 0.3, shadow: 0.5,
-    xray: true, castShadow: false, maxWidth: 1.3, valign: 'bottom', anim: { pop: 0.2, rise: 0.15, spin: 0.3, vanish: 0.18, drift: 0.15, squash: 0.5, dissolve: false },
+    xray: true, castShadow: false, maxWidth: 1.3, valign: 'bottom', anim: { pop: 0.2, rise: 0.08, spin: 0, vanish: 0.18, drift: 0.15, dissolve: false },
   },
 };
 
@@ -173,6 +173,8 @@ export class UI3D {
   private camera: THREE.Camera | null = null;
   private tmp = new THREE.Vector3();
   private time = 0;
+  /** a cutscene is showing its own screen subtitles: spoken/shouted lines stay voice-only (no 3D words on top) */
+  subtitlesOnly = false;
 
   constructor() {
     this.root.name = 'ui3d';
@@ -195,7 +197,7 @@ export class UI3D {
     this.root.add(group);
     const L: Live = {
       kind, group, main, sub, anchor, offset: 0.35, age: 0, life: 3, cps: 38, revF: 0, revealedAt: -1, closing: -1, closeDur: 0.3,
-      key: null, voice: 0, lastBabble: 0, baseScale: 1, seed: Math.random() * 100, quat: new THREE.Quaternion(), init: false, rise: 0,
+      key: null, voice: 0, lastBabble: 0, baseScale: 1, seed: Math.random() * 100, quat: new THREE.Quaternion(), init: false, rise: 0.0,
       ...extra,
     };
     this.live.push(L);
@@ -477,17 +479,14 @@ export class UI3D {
         s *= clamp(dist / 2.0, 0.8, 6);
         s *= clamp(1 - (dist - 22) / 8, 0, 1); // far lines shrink away (keeps the screen clean)
       }
-      if (L.kind === 'think') p.y += Math.min(L.age, 6) * 0.03 * s;
+      
 
-      if (L.kind === 'shout') {
-        // slam in: starts big, lands with a punch + tiny recoil
-        const k = Math.min(1, L.age / 0.17);
-        s *= k < 1 ? 1 + (1 - Ease.outCubic(k)) * 1.1 : 1 - Math.sin(Math.min(1, (L.age - 0.17) / 0.18) * Math.PI) * 0.06;
-      }
+      // (shouts used to slam in big and recoil: everything now appears steady, no bounce)
       if (L.closing >= 0) {
         L.closing += dt;
         if (L.closing >= L.closeDur) { const cb = L.onDone; this.dispose(L); cb?.(); continue; }
       }
+      if (this.subtitlesOnly && (L.kind === 'say' || L.kind === 'shout')) { this.subOff(L); g.visible = false; continue; }
       // ---- speaker off-screen / behind / too far to read → the line moves to a small screen subtitle
       if (L.kind === 'say' || L.kind === 'shout' || L.kind === 'think') {
         const off = this.offscreen(p, dist, cam);
@@ -515,7 +514,7 @@ export class UI3D {
     const g = L.group;
     const k = L.age / L.life;
     const base = L.anchor as THREE.Vector3;
-    const up = k < 0.45 ? Ease.outBack(k / 0.45, 1.4) : 1 + Math.sin((k - 0.45) * 6) * 0.03;
+    const up = k < 0.45 ? Ease.outCubic(k / 0.45) : 1;
     g.position.copy(base);
     g.position.y += up * L.rise * 0.75;
     const dist = g.position.distanceTo(_cam);

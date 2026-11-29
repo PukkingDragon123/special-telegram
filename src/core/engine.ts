@@ -1,3 +1,4 @@
+import { Hitch } from './hitch';
 import * as THREE from 'three';
 import { PostFX, Quality } from './postfx';
 import { Input } from './input';
@@ -338,7 +339,9 @@ export class Engine {
     this.time += dt;
     this.realTime += raw;
     this.frame++;
+    Hitch.begin('physics');
     this.runFixed(dt);
+    Hitch.end('physics');
     const f: Frame = { dt, rawDt: raw, time: this.time, frame: this.frame };
     // tweens
     for (const tw of this.tweens) {
@@ -349,8 +352,12 @@ export class Engine {
       if (k >= 1) { tw.dead = true; tw.resolve(); }
     }
     this.tweens = this.tweens.filter((t) => !t.dead);
+    Hitch.begin('frame');
     for (const fn of this.frameFns) this.safe(fn, f);
+    Hitch.end('frame');
+    Hitch.begin('late');
     for (const fn of this.lateFns) this.safe(fn, f);
+    Hitch.end('late');
     Sound.setListener(this.camera);
     // shadow throttling (governor, heavy load only): re-render the shadow maps every n-th frame
     const sm = this.renderer.shadowMap;
@@ -359,8 +366,12 @@ export class Engine {
     else if (!sm.autoUpdate) sm.autoUpdate = true;
     this.renderer.info.reset();
     this.gpuTimer?.begin();
+    Hitch.begin('render');
     this.post.render(raw);
+    Hitch.end('render');
+    Hitch.begin('overlay');
     for (const fn of this.overlayFns) this.safe(fn, f);
+    Hitch.end('overlay');
     this.gpuTimer?.end();
     Input.endFrame();
     const cpu = performance.now() - now;
@@ -368,6 +379,7 @@ export class Engine {
     if (this.gpuTimer) { const g = this.gpuTimer.poll(); if (g >= 0) this.gpuMs = this.gpuMs < 0 ? g : this.gpuMs + (g - this.gpuMs) * 0.1; }
     this.adapt(interval, cpu);
     this.updateHud(raw);
+    Hitch.frame(interval, cpu);
   }
 
   /**

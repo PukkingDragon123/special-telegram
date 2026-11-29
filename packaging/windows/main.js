@@ -22,9 +22,27 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // is per origin, and a random port lost all of it every time the game started.
 const PORTS = [47321, 47322, 47323, 47324, 47325, 47326, 47327, 47328, 0];
 
+let lagStarted = false;
+const lagFile = () => path.join(app.getPath('userData'), 'hiaphat-lag.txt');
+
 function serve(cb, i = 0) {
   const srv = http.createServer((req, res) => {
     let p = decodeURIComponent(req.url.split('?')[0]);
+    // lag log (src/core/hitch.ts): slow frames + what caused them → %APPDATA%/Hia Phat/hiaphat-lag.txt
+    if (p === '/__lagpath') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(lagFile()); }
+    if (p === '/__lag' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => { if (body.length < 65536) body += c; });
+      req.on('end', () => {
+        try {
+          const f = lagFile();
+          if (!lagStarted) { lagStarted = true; fs.writeFileSync(f, `Hia Phat lag log, ${new Date().toISOString()}\n`); }
+          fs.appendFileSync(f, body);
+        } catch { /* read-only profile */ }
+        res.writeHead(204); res.end();
+      });
+      return;
+    }
     if (p === '/') p = '/index.html';
     const f = path.join(ROOT, path.normalize(p));
     if (!f.startsWith(ROOT)) { res.writeHead(403); return res.end(); }

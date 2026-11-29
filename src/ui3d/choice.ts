@@ -25,7 +25,7 @@ export interface ChoiceOpts {
 
 const OPT: Text3DOpts = {
   font: 'talk', size: 0.019, depth: 0.32, bevel: 0.07, color: 0xfff0d2, side: 0x5a2c14, roughness: 0.38, emissive: 0.34, shadow: 0.5,
-  xray: true, castShadow: false, maxWidth: 0.36, valign: 'bottom', anim: { pop: 0.3, rise: 0.4, spin: 1, vanish: 0.3, drift: 0.35, wave: 0.03, squash: 1.1, glint: 0.6 },
+  xray: true, castShadow: false, maxWidth: 0.36, valign: 'bottom', anim: { pop: 0.3, rise: 0.08, spin: 1, vanish: 0.3, drift: 0.35, squash: 1.1, glint: 0.6 },
 };
 // hovered option: bright white with a deep green edge (no yellow, no glow)
 const OPT_HOT: Partial<Text3DOpts> = { color: 0xffffff, side: 0x1f5a17, emissive: 0.08, rim: undefined, rimStrength: 0 };
@@ -35,7 +35,7 @@ const SUB: Text3DOpts = {
 };
 const NUM: Text3DOpts = {
   font: 'display', size: 0.024, depth: 0.4, bevel: 0.1, color: 0xffcf5a, metalness: 0.85, roughness: 0.25, emissive: 0.2, bevelFace: true,
-  xray: true, castShadow: false, valign: 'bottom', anim: { pop: 0.35, rise: 0.4, spin: 1.4, vanish: 0.26, drift: 0.3, squash: 1.4, glint: 0.9 },
+  xray: true, castShadow: false, valign: 'bottom', anim: { pop: 0.35, rise: 0.08, spin: 1.4, vanish: 0.26, drift: 0.3, squash: 1.4, glint: 0.9 },
 };
 
 const smokeVert = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;

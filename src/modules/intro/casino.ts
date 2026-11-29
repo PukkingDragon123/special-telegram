@@ -160,6 +160,15 @@ export class CasinoScene implements SceneDef {
     // voiced subtitle + shout takes: fetch + decode ahead of their beats
     { const th: string[] = []; const walk = (v: any) => { if (!v) return; if (typeof v === 'function') { for (let n = 1; n <= 4; n++) walk(v(n)); } else if (Array.isArray(v)) v.forEach(walk); else if (typeof v === 'object') { if (typeof v.th === 'string') th.push(v.th); else Object.values(v).forEach(walk); } };
       walk(CINE_LINES); walk(SHOUT); Voice.load().then(() => Voice.prefetch(th)); }
+    // the world that follows (03:00 wake-up): its ambience beds, night sounds and the tutorial's voiced lines decode
+    // in the background now, one at a time, instead of all landing at once when the player opens their eyes
+    setTimeout(() => {
+      import('../life/sounds').then(({ sk }) => Sound.warm(['amb_night', 'amb_crickets', 'amb_traffic', 'amb_market', 'amb_chatter', 'amb_tv', 'amb_wind',
+        'crickets', 'night_insects', 'dog_bark_far', 'snore_loop', 'yawn', 'gasp', 'footstep', 'coin_on_table', 'coin_clink'].map((n) => sk(n) || n))).catch(() => {});
+      import('./lines').then((L) => { const th: string[] = []; const walk = (v: any) => { if (!v) return; if (typeof v === 'function') { for (let n = 1; n <= 4; n++) { try { walk(v(n)); } catch { /* */ } } } else if (Array.isArray(v)) v.forEach(walk); else if (typeof v === 'object') { if (typeof v.th === 'string') th.push(v.th); else Object.values(v).forEach(walk); } };
+        for (const k of ['WAKE', 'SNEAK', 'CAUGHT', 'DEAL', 'PAY', 'MONO']) walk((L as any)[k]);
+        Voice.load().then(() => Voice.prefetch(th)); }).catch(() => {});
+    }, 4000);
     this.amb = Sound.loop(key('casino_ambience_loop', 'crowd_chatter_loop'), { vol: 0.55, bus: 'amb' });
     this.music = Sound.play(key('casino_lounge'), { loop: true, bus: 'music', vol: 0.8, offset: 0 });
     this.makeSkipHint();
@@ -274,7 +283,7 @@ export class CasinoScene implements SceneDef {
       acc: ['cap_black', 'gold_chain'], physique: { muscle: 0.85, shoulders: 0.8, belly: 0.3 },
     }), V(9.6, 0, -5.2), yawTo(-9.6, 5.2), 'cine_menace');   // by the end of the bar, clear of the column at (7.5, -6.5)
     try { this.coat.rig.attach('hip').add(coatTail()); } catch { /* no hip attach: suit only */ }
-    // a prime-time slap-drama couple arguing by the karaoke TV
+    // a prime-time slap-drama couple arguing by the wall
     const wife = this.addActor(look('auntie_vendor', 91, { top: { id: 'shirt_satin', color: '#c8287a' } }), V(7.3, 0, 7.7), yawTo(0.8, 0), 'angry');
     const hub = this.addActor(look('office_worker_m', 92), V(8.1, 0, 7.7), yawTo(-0.8, 0), 'sad');
     this.drama = [wife, hub];

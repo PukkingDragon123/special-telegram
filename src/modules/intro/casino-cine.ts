@@ -161,38 +161,39 @@ export class Menace {
   stop() { this.emitters = []; }
   clear() { this.stop(); for (const g of this.glyphs) g.s.removeFromParent(); this.glyphs = []; }
 
-  /** raw: real seconds (glyphs keep drifting during freeze frames, like on the page). */
+  /** raw: real seconds. Inked like a manga panel: a short diagonal column of 3–4 glyphs beside the actor,
+   *  biggest first, each with its own fixed tilt; they hold still and drift up slowly (no wobble/throb). */
   update(raw: number, cam: THREE.Camera) {
     const right = V(1, 0, 0).applyQuaternion(cam.quaternion); right.y = 0; right.normalize();
     for (const e of this.emitters) {
-      e.acc += raw * e.rate;
+      e.acc += raw * Math.min(e.rate, 1.5);
       while (e.acc >= 1) {
         e.acc -= 1;
-        const mat = new THREE.SpriteMaterial({ map: glyphTexture(e.kind), color: 0xeeeeee, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
+        const live = this.glyphs.filter((g) => (g as any).side === e.side).length;
+        if (live >= 4) continue;
+        const slot = ((e as any).n = (((e as any).n ?? -1) + 1) % 4);
+        const mat = new THREE.SpriteMaterial({ map: glyphTexture(e.kind), color: 0xffffff, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
         const s = new THREE.Sprite(mat);
-        s.userData.aspect = (mat.map as THREE.CanvasTexture).image ? (mat.map as any).image.width / (mat.map as any).image.height : 1;
+        s.userData.aspect = (mat.map as any).image ? (mat.map as any).image.width / (mat.map as any).image.height : 1;
         const p = e.at();
-        const i = this.glyphs.length;
-        // a staggered column beside the actor, like the panels: each new glyph a bit lower/outward
-        p.addScaledVector(right, e.side * (0.5 + (i % 2) * 0.16 + Math.random() * 0.06)).add(V(0, -0.35 + (i % 3) * 0.26, 0));
+        p.addScaledVector(right, e.side * (0.55 + slot * 0.13)).add(V(0, 0.22 - slot * 0.3, 0));
         s.position.copy(p);
         s.renderOrder = 20;
-        const base = 0.32 + (i % 3) * 0.07;
+        mat.rotation = e.side * (0.06 + slot * 0.035) - 0.04;
         this.group.add(s);
-        this.glyphs.push({ s, t: 0, life: 1.9, base, vel: right.clone().multiplyScalar(e.side * 0.12).add(V(0, 0.28, 0)), ph: Math.random() * 6 });
+        const g: Glyph = { s, t: 0, life: 2.6, base: 0.36 - slot * 0.035, vel: V(0, 0.07, 0), ph: 0 };
+        (g as any).side = e.side;
+        this.glyphs.push(g);
       }
     }
     for (const g of this.glyphs) {
       g.t += raw;
       const k = g.t / g.life;
       g.s.position.addScaledVector(g.vel, raw);
-      // pop in with overshoot, throb, fade out
-      const pop = k < 0.12 ? (k / 0.12) * 1.25 : k < 0.2 ? 1.25 - ((k - 0.12) / 0.08) * 0.25 : 1;
-      const throb = 1 + Math.sin(g.t * 9 + g.ph) * 0.06;
+      const pop = k < 0.06 ? 0.85 + (k / 0.06) * 0.15 : 1;   // a quick, small settle — no bouncy overshoot
       const asp = (g.s.userData.aspect as number) || 1;
-      g.s.scale.set(g.base * pop * throb * asp, g.base * pop * throb, 1);
-      (g.s.material as THREE.SpriteMaterial).rotation = Math.sin(g.t * 2.2 + g.ph) * 0.05 - 0.08;
-      (g.s.material as THREE.SpriteMaterial).opacity = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
+      g.s.scale.set(g.base * pop * asp, g.base * pop, 1);
+      (g.s.material as THREE.SpriteMaterial).opacity = k < 0.06 ? k / 0.06 : k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1;
     }
     this.glyphs = this.glyphs.filter((g) => { if (g.t < g.life) return true; g.s.removeFromParent(); (g.s.material as THREE.Material).dispose(); return false; });
   }
@@ -221,8 +222,8 @@ export class ScreenFX {
     const r = (this.root = document.createElement('div'));
     r.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9';
     const layer = (css: string) => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;inset:0;opacity:0;' + css; r.appendChild(d); return d; };
-    // duotone "standing pose" grade: purple shadows / gold highlights
-    this.tint = layer('background:linear-gradient(160deg,#5b1a8a 0%,#b0308e 45%,#e6a43a 100%);mix-blend-mode:color;');
+    // "standing pose" beat: the frame goes near-monochrome like a printed manga panel (no colour ramps)
+    this.tint = layer('background:#808080;mix-blend-mode:saturation;');
     // sepia freeze (backdrop filter → real sepia of the frame; colour layer as a fallback)
     // sepia freeze: hue/saturation of old photo brown over the frame's own luminosity
     this.sepia = layer('background:#9a7344;mix-blend-mode:color;');
@@ -246,7 +247,7 @@ export class ScreenFX {
   /** Colour-inverted flash (freeze frame hit). */
   flash(dur = 0.1) { this.flashT = 0; this.flashDur = Math.min(dur, 0.12); }
   focusLines(on: boolean, kind: 'focus' | 'speed' = 'focus') { this.linesTarget = on ? 1 : 0; this.linesKind = kind; }
-  duotone(on: boolean) { this.tintTarget = on ? 0.5 : 0; }
+  duotone(on: boolean) { this.tintTarget = on ? 0.85 : 0; }
   sepiaFreeze(on: boolean) { this.sepiaTarget = on ? 1 : 0; this.tbcEl.style.transform = on ? 'translateX(0)' : 'translateX(-120%)'; }
 
   update(raw: number) {

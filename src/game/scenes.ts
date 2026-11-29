@@ -1,3 +1,4 @@
+import { Hitch } from '../core/hitch';
 import type { Game } from './game';
 import { Overlay } from '../ui3d/overlay';
 
@@ -75,7 +76,9 @@ export class SceneManager {
       this.game.ui.closeAll();
       this.current = next;
       this.currentName = name;
+      Hitch.phase = name + ':enter';
       await next.enter(params);
+      Hitch.phase = name;
       this.game.events.emit('scene:entered', name);
     } catch (e) {
       console.error(`[scene ${name}] enter failed`, e);
