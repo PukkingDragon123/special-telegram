@@ -606,6 +606,18 @@
   "pitchVar": 0.0,
   "desc": "Heavy panting while carrying too much (5/5 slots = overloaded)."
  },
+ "wheel_squeak": {
+  "files": [
+   "sfx/items/wheel_squeak_1.mp3",
+   "sfx/items/wheel_squeak_2.mp3",
+   "sfx/items/wheel_squeak_3.mp3"
+  ],
+  "vol": 0.55,
+  "loop": false,
+  "cat": "sfx",
+  "pitchVar": 0.08,
+  "desc": "Dry cart wheel squeak (old street-food cart, the left wheel). Synthesised."
+ },
  "grunt": {
   "files": [
    "sfx/player/grunt_1.mp3",

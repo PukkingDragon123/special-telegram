@@ -6,7 +6,7 @@ import type { AttachPoint, CarryPose, CharacterRig } from './contracts';
 import { ShapeDesc, G } from '../sim/physics';
 import { TL, clamp, damp, dist3, round } from '../core/util';
 import { followEnt } from './views';
-import { ViewHands } from './viewhands';
+import { ViewHands, type HandOverride } from './viewhands';
 
 /**
  * ITEMS — every grabbable thing (ingredients, tools, dishes, chairs, money bags, cardboard…).
@@ -556,8 +556,23 @@ export class ItemSystem {
   }
 
   /** Per-frame local viewmodel motion (bob/sway/switch). Called by the player controller. */
+  /** Scripted first-person hands (cutscenes / QTEs), in camera space; null hands control back to gameplay. */
+  setHandPose(o: HandOverride | null) {
+    const was = !!this.hands.override;
+    this.hands.override = o;
+    if (was && !o) { this.viewModel.visible = !!this.game.player?.firstPerson; if (this.vmHolder) this.vmHolder.visible = true; }
+  }
+
   updateViewModel(dt: number, moveSpeed: number, lookDX: number, lookDY: number) {
     const vm = this.viewModel;
+    if (this.hands.override) {
+      // scripted hands: the view model sits exactly on the camera so the poses are in camera space; hide the held item
+      vm.visible = true;
+      vm.position.set(0, 0, 0); vm.rotation.set(0, 0, 0);
+      if (this.vmHolder) this.vmHolder.visible = false;
+      try { this.hands.update(dt, null, null, false, true); } catch (err) { console.warn('[items] hands', err); }
+      return;
+    }
     this.vmSwitch = Math.min(1, this.vmSwitch + dt * 5);
     this.vmBob += dt * (moveSpeed > 0.2 ? 7.5 + moveSpeed : 1.5);
     const bobAmp = moveSpeed > 0.2 ? 0.012 : 0.004;

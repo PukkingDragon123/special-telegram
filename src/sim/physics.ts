@@ -101,7 +101,10 @@ export class Physics {
 
   /** HOST: dynamic body for an item entity. */
   addDynamic(shape: ShapeDesc, mass: number, pos: ArrayLike<number>, quat?: ArrayLike<number>, opts: { tag?: any; friction?: number; restitution?: number; linvel?: ArrayLike<number>; angvel?: ArrayLike<number>; ccd?: boolean; damping?: number } = {}) {
-    const bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos[0], pos[1], pos[2]).setCcdEnabled(opts.ccd ?? true)
+    // CCD only for things that start FAST (throws): it was on for every one of the ~1,600 resting items in the world and
+    // cost about half of each physics step (≈4 of 8.5 ms, 60 steps a second)
+    const v = opts.linvel, fast = !!v && v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > 9;
+    const bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos[0], pos[1], pos[2]).setCcdEnabled(opts.ccd ?? fast)
       .setLinearDamping(opts.damping ?? 0.05).setAngularDamping(0.3);
     if (quat) bd.setRotation({ x: quat[0], y: quat[1], z: quat[2], w: quat[3] });
     if (opts.linvel) bd.setLinvel(opts.linvel[0], opts.linvel[1], opts.linvel[2]);

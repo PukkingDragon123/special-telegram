@@ -18,6 +18,11 @@ import type { CharacterRig } from './contracts';
 
 interface Bake { geo: THREE.BufferGeometry; elbow: THREE.Vector3; wrist: THREE.Vector3; grip: THREE.Vector3; side: 1 | -1 }
 
+/** A scripted hand placement in CAMERA space (x right, y up, -z forward): grip point, direction toward the
+ *  elbow, forearm roll. Used by cutscenes / QTEs (pushing the cart, pushing up off the floor, grabbing…). */
+export interface HandPose { grip: THREE.Vector3; toElbow: THREE.Vector3; roll: number }
+export interface HandOverride { r: HandPose | null; l: HandPose | null }
+
 const KEEP = (side: 'r' | 'l') => new RegExp(`^(lowerarm|hand|thumb|index|middle|ring|pinky)(_\\d+)?_${side}$`);
 
 export class ViewHands {
@@ -38,7 +43,9 @@ export class ViewHands {
   tune = { x: 0.12, y: -0.95, z: 0.3, roll: -0.4, gx: 0.3, gy: 0.15, gz: 0.25 };
   /** while a hand is shown the view model moves in a bit (so the hand is in frame, not cut by the screen edge) */
   readonly vmShift = new THREE.Vector3(-0.09, 0.07, 0.02);
-  get holding() { return !!this.meshR?.visible; }
+  get holding() { return !!this.meshR?.visible && !this.override; }
+  /** scripted pose (cutscenes / QTEs): shown even outside first-person gameplay; null = normal behaviour */
+  override: HandOverride | null = null;
   private _bb = new THREE.Box3();
   private _bt = new THREE.Box3();
 
@@ -154,6 +161,16 @@ export class ViewHands {
     const map = this.rigMat?.map ?? null;
     for (const m of this.mats) if ((m as any).map !== map) { (m as any).map = map; m.needsUpdate = true; }
     this.group.visible = true;
+    const ov = this.override;
+    if (ov) {
+      if (ov.r) this.place(this.bakes.r!, ov.r.grip, ov.r.toElbow, ov.r.roll, this.last.r);
+      if (ov.l) this.place(this.bakes.l!, ov.l.grip, ov.l.toElbow, ov.l.roll, this.last.l);
+      this.meshR.matrix.copy(this.last.r); this.meshL.matrix.copy(this.last.l);
+      this.meshR.visible = !!ov.r; this.meshL.visible = !!ov.l;
+      this.last.two = !!ov.l;
+      this.flick = 1;
+      return;
+    }
     if (heldId !== this.lastHeld) {
       if (this.lastHeld != null && heldId == null) this.flick = 0;    // the item left the hand → flick
       this.lastHeld = heldId;
