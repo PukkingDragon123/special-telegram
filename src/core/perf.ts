@@ -145,7 +145,22 @@ export function gpuTier(name: string): GpuTier {
 }
 
 /** tier for quality 'auto' (the governor still adapts resolution / pacing within it) */
-export function autoQuality(t: GpuTier): Quality {
-  return t === 'integrated' ? 'medium' : 'high';
+export function autoQuality(t: GpuTier, name = ''): Quality {
+  // high only on clearly strong desktop GPUs; everything else starts lighter (the governor still lowers the
+  // resolution and, on 'auto', steps a tier down after a sustained struggle)
+  if (t === 'discrete') return highEnd(name) ? 'high' : 'medium';
+  if (t === 'integrated' || t === 'mobile' || t === 'software') return 'low';
+  return 'medium';
+}
+
+/** RTX 3060+/40/50, RX 6600+/7000/9000, Arc A7/B5+, Apple M-Pro/Max */
+function highEnd(name: string): boolean {
+  const n = name.toLowerCase();
+  if (/laptop|mobile|max-q|\d{4}m\b/.test(n) && !/rtx [45]0[78]0/.test(n)) return false;
+  if (/rtx\s?(30[6-9]0|40\d0|50\d0)/.test(n)) return true;
+  if (/rx\s?(6[6-9]\d0|7\d{3}|9\d{3})/.test(n)) return true;
+  if (/arc\(tm\) (a7|b5|b7)|arc (a7|b5|b7)/.test(n)) return true;
+  if (/apple m\d (pro|max|ultra)/.test(n)) return true;
+  return false;
 }
 

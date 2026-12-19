@@ -514,7 +514,9 @@ export class PostFX {
 
   setQuality(q: Quality) {
     this.quality = q;
-    this.ao.enabled = q !== 'low';
+    // AO (+ the god-ray / haze / motion-blur pass that reads its depth) is high/ultra only: on medium it was
+    // the single most expensive GPU pass (half-res 8-sample AO + denoise + a full-screen 6-tap blur)
+    this.ao.enabled = q === 'high' || q === 'ultra';
     if (q !== 'low') {
       // transparency-aware AO re-renders every transparent object twice per frame (+3 scene traversals):
       // kept on high/ultra, medium trades that CPU/GPU time for slight AO showing through glass / smoke

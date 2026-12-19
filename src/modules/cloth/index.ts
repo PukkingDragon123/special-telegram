@@ -42,6 +42,7 @@ interface Garment {
 
 /** one dynamic mesh per fabric holding every garment of that fabric */
 class Batch {
+  static shadows = true;
   garments: Garment[] = [];
   mesh: THREE.Mesh | null = null;
   pos!: THREE.BufferAttribute;
@@ -71,8 +72,11 @@ class Batch {
     geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, fabricMaterial(this.fabric));
     m.name = 'cloth:' + this.fabric;
-    m.castShadow = true; m.receiveShadow = true;
-    m.frustumCulled = false;
+    // per-cell batch: frustum- and shadow-culled by its (padded: cloth sways) bounding sphere; the cloth shadow
+    // pass is high-quality only (thin garments, hundreds of thousands of triangles)
+    m.castShadow = Batch.shadows; m.receiveShadow = true;
+    m.frustumCulled = true;
+    if (geo.boundingSphere) geo.boundingSphere.radius += 1.5;
     m.raycast = () => {};
     parent.add(m);
     this.mesh = m;
@@ -142,9 +146,11 @@ export class ClothWorld {
 
   constructor(readonly game: Game) { this.root.name = 'cloth'; }
 
-  batch(fabric: string) {
-    let b = this.batches.get(fabric);
-    if (!b) this.batches.set(fabric, (b = new Batch(fabric)));
+  /** one batch per fabric AND map cell (24 m): a map-wide batch could never be frustum / shadow culled */
+  batch(fabric: string, c?: { cx: number; cz: number }) {
+    const key = c ? `${fabric}@${Math.floor(c.cx / 24)},${Math.floor(c.cz / 24)}` : fabric;
+    let b = this.batches.get(key);
+    if (!b) this.batches.set(key, (b = new Batch(fabric)));
     return b;
   }
 
@@ -278,7 +284,7 @@ export class ClothWorld {
         return { pos, pins: [...new Set(pins)] };
       }, { walls, ground });
       this.settle(g.cloth);
-      const bt = this.batch(fabric);
+      const bt = this.batch(fabric, g.cloth);
       g.batch = bt;
       bt.garments.push(g);
       this.garments.push(g);
@@ -330,7 +336,7 @@ export class ClothWorld {
         return { pos, pins: [...new Set(pins)] };
       }, { walls, ground, fabric: spot.style === 'moto' ? (rng.chance(0.8) ? 'moto_vest' : 'vest_orange') : undefined });
       this.settle(g.cloth);
-      const bt = this.batch(fabric);
+      const bt = this.batch(fabric, g.cloth);
       g.batch = bt;
       bt.garments.push(g);
       this.garments.push(g);
@@ -386,7 +392,7 @@ export class ClothWorld {
     const { uv, col } = this.dress(m, 'tarp', rng, sp.color);
     const g: Garment = { cloth, batch: null as any, vOff: 0, mesh: m, uv, col, lastStep: -1 };
     this.settle(cloth, 24);
-    const bt = this.batch('tarp');
+    const bt = this.batch('tarp', cloth);
     g.batch = bt;
     bt.garments.push(g);
     this.garments.push(g);
@@ -420,7 +426,7 @@ export class ClothWorld {
     const { uv, col } = this.dress(m, fabric, rng, fabric === 'terry' ? sp.color : undefined);
     const g: Garment = { cloth, batch: null as any, vOff: 0, mesh: m, uv, col, lastStep: -1 };
     this.settle(cloth, 12);
-    const bt = this.batch(fabric);
+    const bt = this.batch(fabric, cloth);
     g.batch = bt; bt.garments.push(g); this.garments.push(g);
   }
 
@@ -444,7 +450,8 @@ export class ClothWorld {
     }
     if (!only) for (const t of ClothSpots.tarps) { try { this.buildTarp(t); } catch (e) { console.warn('[cloth] tarp failed', e); } await breathe(); }
     if (!only) for (const c of ClothSpots.curtains) { try { this.buildCurtain(c); } catch (e) { console.warn('[cloth] curtain failed', e); } await breathe(); }
-    for (const b of this.batches.values()) b.finalize(this.root);
+    Batch.shadows = game.engine.quality === 'high' || game.engine.quality === 'ultra';
+    for (const b of this.batches.values()) { b.finalize(this.root); if (b.mesh) DetailCull.add(b.mesh, 70); }
     // pegs (instanced)
     if (pegs.length) {
       const im = new THREE.InstancedMesh(pegGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0 }), pegs.length);

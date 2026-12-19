@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { Engine } from './core/engine';
 import { Overlay } from './ui3d/overlay';
 import { loadFonts } from './core/fonts';
@@ -63,7 +64,7 @@ async function boot() {
   mark('boot');
   console.info('[boot]', JSON.stringify(marks), engine.gpu.name, engine.gpu.tier, engine.post.quality);
 
-  (window as any).__hp = { game, engine, Input, Sound, Assets, Overlay };
+  (window as any).__hp = { game, engine, Input, Sound, Assets, Overlay, THREE };
 }
 
 /**

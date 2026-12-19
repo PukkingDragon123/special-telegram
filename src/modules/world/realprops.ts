@@ -1,3 +1,4 @@
+import { simplifyGeometry, simplifierReady, triCount } from '../../core/simplify';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -231,8 +232,8 @@ export function propHeight(id: PropId, fallback: number): number {
 
 // ------------------------------------------------------------------ model loading
 
-export interface ModelPart { geom: THREE.BufferGeometry; mat: THREE.Material; tint: boolean }
-export interface Model { parts: ModelPart[]; box: THREE.Box3; hull: Float32Array; radius: number }
+export interface ModelPart { geom: THREE.BufferGeometry; mat: THREE.Material; tint: boolean; lod?: THREE.BufferGeometry | null }
+export interface Model { parts: ModelPart[]; box: THREE.Box3; hull: Float32Array; radius: number; tris?: number; lodOk?: boolean }
 
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
@@ -420,13 +421,29 @@ async function loadProc(id: string, def: ModelDef): Promise<Model | null> {
   return finishModel(pm.parts.map((p) => ({ geom: p.geom, mat: p.mat, tint: p.tint ?? !!def.recolor })), { ...def, rot: undefined });
 }
 
+/** heavy models (> LOD_TRIS triangles) get a simplified far LOD per part (~12 %, meshoptimizer) */
+const LOD_TRIS = 1800;
+const lodOff = params.has('nolod');
+async function buildLods(m: Model) {
+  m.tris = m.parts.reduce((a, p) => a + triCount(p.geom), 0);
+  if (lodOff || m.tris < LOD_TRIS || !(await simplifierReady())) return;
+  const ratio = Math.max(0.05, Math.min(0.25, 700 / m.tris));
+  let ok = true;
+  for (const p of m.parts) {
+    if (triCount(p.geom) < 120) { p.lod = p.geom; continue; }
+    p.lod = simplifyGeometry(p.geom, ratio, 0.03);
+    if (!p.lod) { p.lod = p.geom; ok = ok && triCount(p.geom) < 600; }
+  }
+  m.lodOk = ok || m.parts.some((p) => p.lod !== p.geom);
+}
+
 /** Load (once) and return a model; null if missing. */
 export function loadModel(id: PropId): Promise<Model | null> {
   let p = modelCache.get(id);
   if (!p) {
     const def = MODELS[id];
     p = (def ? (def.file ? loadGlb(def) : loadProc(id, def)) : Promise.resolve(null))
-      .then((m) => { if (m) loaded.set(id, m); return m; })
+      .then(async (m) => { if (m) { await buildLods(m); loaded.set(id, m); } return m; })
       .catch((e) => { console.warn('[realprops] model failed', id, e); return null; });
     modelCache.set(id, p);
   }
@@ -499,6 +516,8 @@ interface Batch {
   colAttr: THREE.InstancedBufferAttribute | null;
   far: number;
   dirty: boolean;
+  /** far LOD (simplified parts) for heavy models: own instance buffers, instances beyond `lodNear` go here */
+  lod: { meshes: THREE.InstancedMesh[]; matAttr: THREE.InstancedBufferAttribute; colAttr: THREE.InstancedBufferAttribute | null; near: number } | null;
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
@@ -572,6 +591,7 @@ export class RealProps {
     const ids = [...new Set(this.placements.map((p) => p.id))];
     const q = game.engine.quality;
     const baseFar = q === 'low' ? 34 : q === 'medium' ? 48 : q === 'high' ? 64 : 85;
+    const lodNear = q === 'low' ? 6 : q === 'medium' ? 9 : q === 'high' ? 13 : 18;
     const phys = game.physics;
     const R = phys?.R;
     if (phys) phys.world.updateSceneQueries();
@@ -601,7 +621,24 @@ export class RealProps {
         root.add(im);
         return im;
       });
-      const batch: Batch = { id, def, model, meshes, inst: [], matAttr, colAttr, far: baseFar * (def.far ?? 1), dirty: true };
+      let lod: Batch['lod'] = null;
+      if (model.lodOk && model.parts.every((p) => p.lod)) {
+        const lm = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16); lm.setUsage(THREE.DynamicDrawUsage);
+        const lc = colAttr ? new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3) : null; lc?.setUsage(THREE.DynamicDrawUsage);
+        const lmeshes = model.parts.map((p) => {
+          const im = new THREE.InstancedMesh(p.lod!, p.mat, n);
+          im.instanceMatrix = lm;
+          if (p.tint && lc) im.instanceColor = lc;
+          im.count = 0; im.frustumCulled = false;
+          im.castShadow = !!def.shadow && p === model.parts[0];
+          im.receiveShadow = true; im.name = 'real:' + id + ':lod'; im.matrixAutoUpdate = false;
+          root.add(im);
+          return im;
+        });
+        // closer for small things (a stool is a few pixels at 10 m), further for big ones
+        lod = { meshes: lmeshes, matAttr: lm, colAttr: lc, near: lodNear * Math.max(0.7, Math.min(2, model.radius / 0.45)) };
+      }
+      const batch: Batch = { id, def, model, meshes, inst: [], matAttr, colAttr, far: baseFar * (def.far ?? 1), dirty: true, lod };
       this.batches.push(batch);
       for (const p of list) {
         const inst: Inst = { batch, m: new Float32Array(16), home: p.m.clone(), x: 0, y: 0, z: 0, r: model.radius * p.m.getMaxScaleOnAxis(), s: p.m.getMaxScaleOnAxis(), color: p.color, body: null, dyn: false, moved: false, kickT: 0, cell: -1 };
@@ -729,19 +766,34 @@ export class RealProps {
       b.dirty = false;
       const far2 = b.far * b.far;
       const ma = b.matAttr.array as Float32Array, ca = b.colAttr?.array as Float32Array | undefined;
-      let n = 0;
+      const L = b.lod, la = L?.matAttr.array as Float32Array | undefined, lca = L?.colAttr?.array as Float32Array | undefined;
+      const near2 = L ? L.near * L.near : Infinity;
+      let n = 0, nl = 0;
       for (const it of b.inst) {
         const dx = it.x - cx, dy = it.y - cy, dz = it.z - cz;
-        if (dx * dx + dy * dy + dz * dz > far2) continue;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > far2) continue;
         _sph.center.set(it.x, it.y + it.r * 0.5, it.z); _sph.radius = it.r + 1.2;
         if (!_frustum.intersectsSphere(_sph)) continue;
+        const c = it.color;
+        if (d2 > near2 && la && !it.dyn) {
+          la.set(it.m, nl * 16);
+          if (lca) { lca[nl * 3] = c ? c.r : 1; lca[nl * 3 + 1] = c ? c.g : 1; lca[nl * 3 + 2] = c ? c.b : 1; }
+          nl++;
+          continue;
+        }
         ma.set(it.m, n * 16);
-        if (ca) { const c = it.color; ca[n * 3] = c ? c.r : 1; ca[n * 3 + 1] = c ? c.g : 1; ca[n * 3 + 2] = c ? c.b : 1; }
+        if (ca) { ca[n * 3] = c ? c.r : 1; ca[n * 3 + 1] = c ? c.g : 1; ca[n * 3 + 2] = c ? c.b : 1; }
         n++;
       }
       for (const m of b.meshes) { m.count = n; m.visible = n > 0; }
       if (n) { b.matAttr.clearUpdateRanges(); b.matAttr.addUpdateRange(0, n * 16); b.matAttr.needsUpdate = true; if (b.colAttr) { b.colAttr.clearUpdateRanges(); b.colAttr.addUpdateRange(0, n * 3); b.colAttr.needsUpdate = true; } }
-      visible += n;
+      if (L) {
+        for (const m of L.meshes) { m.count = nl; m.visible = nl > 0; }
+        if (nl) { L.matAttr.clearUpdateRanges(); L.matAttr.addUpdateRange(0, nl * 16); L.matAttr.needsUpdate = true; if (L.colAttr) { L.colAttr.clearUpdateRanges(); L.colAttr.addUpdateRange(0, nl * 3); L.colAttr.needsUpdate = true; } }
+        if (nl) drawn += L.meshes.length;
+      }
+      visible += n + nl;
       if (n) drawn += b.meshes.length;
     }
     this.stats.visible = visible;
@@ -834,7 +886,7 @@ export class RealProps {
   resetAll() { for (const it of this.dynList) if (it.moved) this.resetInst(it); }
 
   dispose() {
-    for (const b of this.batches) for (const m of b.meshes) m.removeFromParent();
+    for (const b of this.batches) { for (const m of b.meshes) m.removeFromParent(); for (const m of b.lod?.meshes ?? []) m.removeFromParent(); }
     for (const o of this.objects) o.removeFromParent();
     this.batches = [];
     this.byHandle.clear();

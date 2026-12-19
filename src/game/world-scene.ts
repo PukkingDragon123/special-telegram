@@ -1,3 +1,4 @@
+import { optimizeScene, SmallCull, HeavyLod } from '../core/sceneopt';
 import { Hitch } from '../core/hitch';
 import * as THREE from 'three';
 import { LightPool } from '../core/lightpool';
@@ -102,6 +103,7 @@ export class WorldScene implements SceneDef {
     await Promise.all(done.values());
     marks.buildWorld = Math.round(performance.now() - tw);
     if (!game.world) game.world = buildStubWorld(game);
+    if (!background) { HeavyLod.scan(this.scene); while (HeavyLod.pending) HeavyLod.buildSome(true); }
     if (background) {
       // heavy view-independent world:ready work that is safe before the switch (shop interiors …) — modules opt in
       await breathe();
@@ -113,8 +115,13 @@ export class WorldScene implements SceneDef {
       // modules that decorate prepared views (ink hulls on pets / the cart …) do it now, so the shader warm-up
       // below compiles those materials too instead of the first frames after the wake-up
       await game.events.emitAsync('world:views', this.scene);
+      // far LODs of the heavy meshes, behind the cutscene (each one a few ms)
+      HeavyLod.scan(this.scene);
+      while (HeavyLod.pending) { HeavyLod.buildSome(true); await breathe(); }
       // … then programs + texture uploads for the post-process target, behind the cutscene (compileAsync = no stall)
       await breathe();
+      // ?nowarm (headless measuring): skip the one-off warm-up passes (minutes on a software GPU)
+      if (new URLSearchParams(location.search).has('nowarm')) return;
       await prewarmShaders(game.engine.renderer, this.scene, this.camera, 180000, true);
       // … and finally DRAW everything once (a few objects per frame, into a 4×4 target): geometry buffers,
       // textures of hidden things, the real program variants (+ their first-use link queries) and the shadow
@@ -162,6 +169,27 @@ export class WorldScene implements SceneDef {
     mk('misc');
     game.events.emit('world:ready', this.scene);
     mk('worldReadyHandlers');
+    // render hygiene (tiny shadow casters off, single-pass double-sided transparents): now, then every 5 s
+    // for things that stream in or spawn later
+    {
+      let t = 0;
+      const run = () => {
+        try {
+          const r = optimizeScene(this.scene, game.engine.quality);
+          if (r.dropped || r.single) console.info(`[world] scene opt: ${r.dropped}/${r.casters} tiny shadow casters off, ${r.single} materials single-pass`);
+          SmallCull.setQuality(game.engine.quality);
+          SmallCull.scan(this.scene);
+          HeavyLod.setQuality(game.engine.quality);
+          HeavyLod.scan(this.scene);
+        } catch (e) { console.warn(e); }
+      };
+      run();
+      let lt = 0;
+      this.offs.push(game.engine.onFrame((f) => { t += f.rawDt; if (t > 5) { t = 0; run(); } lt += f.rawDt; if (lt > 0.25) { lt = 0; HeavyLod.buildSome(); } }));
+      // after the camera moved for this frame (late), before rendering
+      this.offs.push(game.engine.onLate(() => { if (game.scene === this.scene) { SmallCull.update(this.camera); HeavyLod.update(this.camera); } }));
+      this.offs.push(() => { SmallCull.reset(); HeavyLod.reset(); });
+    }
   }
 
   /** throw away a staged (never shown) world — e.g. the session changed before the switch */

@@ -186,7 +186,7 @@ export class Engine {
     const mode: QualityMode = q === 'auto' ? 'auto' : asQuality(q) ?? 'high';
     this.qualityMode = mode;
     if (persist) { try { localStorage.setItem(QKEY, mode); } catch {} }
-    this.applyQuality(mode === 'auto' ? autoQuality(this.gpu.tier) : mode);
+    this.applyQuality(mode === 'auto' ? autoQuality(this.gpu.tier, this.gpu.name) : mode);
   }
 
   /** set the effective tier (keeps qualityMode) */
@@ -364,8 +364,11 @@ export class Engine {
     // shadow throttling (governor, heavy load only): re-render the shadow maps every n-th frame
     const sm = this.renderer.shadowMap;
     const se = Math.max(this.shadowEvery, this.shadowEveryMin);
-    if (se > 1) { sm.autoUpdate = false; sm.needsUpdate = this.frame % se === 0; }
-    else if (!sm.autoUpdate) sm.autoUpdate = true;
+    // never autoUpdate: with it on, EVERY renderer.render() of the frame (main pass, ink normals, reflection,
+    // screen-space passes, render-to-texture props…) re-rendered all shadow maps — the shadow pass ran 2–3×
+    // per frame (~1000 draw calls / 6–10 M triangles). needsUpdate is consumed by the first render of the frame.
+    sm.autoUpdate = false;
+    sm.needsUpdate = se <= 1 || this.frame % se === 0;
     this.renderer.info.reset();
     this.gpuTimer?.begin();
     Hitch.begin('render');
