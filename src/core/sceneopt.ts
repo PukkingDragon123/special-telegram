@@ -47,7 +47,7 @@ export function optimizeScene(scene: THREE.Object3D, q: Quality) {
  * It works on layer 0 only, so an object a module hides / shows with .visible keeps doing so.
  * ------------------------------------------------------------------------------------------ */
 // r/d ≈ radius on screen: at 720p / 70° fov, 0.007 ≈ 3.5 px (a 7-px dot; with the fog it simply stops being drawn)
-const RATIO: Record<Quality, number> = { low: 0.013, medium: 0.0085, high: 0.0048, ultra: 0.0032 };
+const RATIO: Record<Quality, number> = { low: 0.02, medium: 0.0085, high: 0.0048, ultra: 0.0032 };   // low: anything under ~20 px goes
 
 class SmallCuller {
   private list: THREE.Mesh[] = [];
