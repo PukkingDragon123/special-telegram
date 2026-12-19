@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStatic } from '../../core/merge';
 import type { Game } from '../../game/game';
 import type { Ent } from '../../sim/state';
 import type { Ctx, Action } from '../../game/interact';
@@ -142,6 +143,7 @@ export function buildPile() {
     g.add(p);
   }
   g.traverse((o: any) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  mergeStatic(g);
   return g;
 }
 

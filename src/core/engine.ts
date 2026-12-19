@@ -418,7 +418,8 @@ export class Engine {
       // 3) shadows at half rate (helps both CPU — fewer draw calls — and GPU)
       if (this.shadowEvery === 1) { this.shadowEvery = 2; this.reflectEvery = 2; this.gov.changed('shadow'); return; }
       // 4) auto quality: one tier down after a sustained struggle
-      if (this.qualityMode === 'auto' && q !== 'low' && !cpuBound && this.gov.slowSeconds > 8) {
+      //    (draw calls are CPU time too, so a CPU-bound struggle also steps down)
+      if (this.qualityMode === 'auto' && q !== 'low' && this.gov.slowSeconds >= 5 && this.fps < 45) {
         const next: Quality = q === 'ultra' ? 'high' : q === 'high' ? 'medium' : 'low';
         console.info(`[engine] auto quality ${q} → ${next} (${this.fps.toFixed(0)} fps, gpu ${this.gpuMs.toFixed(1)} ms, cpu ${this.gov.cpuAvg.toFixed(1)} ms)`);
         this.post.setQuality(next);

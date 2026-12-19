@@ -99,7 +99,8 @@ export class Crowd {
     // the baked impostors share the exact same look, so far walkers hand over to them sooner
     this.nearCap = q === 'low' ? 5 : q === 'medium' ? 7 : q === 'ultra' ? 14 : 10;
     this.rigR2 = q === 'low' ? 26 * 26 : q === 'medium' ? 32 * 32 : q === 'ultra' ? 46 * 46 : 38 * 38;
-    this.avoidR = q === 'low' ? 24 : q === 'medium' ? 32 : 42;
+    this.avoidR = q === 'low' ? 18 : q === 'medium' ? 26 : 42;
+    this.probeCap = q === 'low' ? 5 : q === 'medium' ? 8 : 14;
     // A/B: ?perfab=0 restores the old caps
     if (new URLSearchParams(location.search).get('perfab') === '0') { this.nearCap = q === 'low' ? 6 : q === 'medium' ? 10 : q === 'ultra' ? 20 : 15; this.rigR2 = 46 * 46; this.avoidR = 55; }
     this.fullFaces = q === 'high' || q === 'ultra';
@@ -357,6 +358,9 @@ export class Crowd {
   /** debug counters (window.__crowdStats): walker-frames inside static colliders / overlapping another walker */
   stats = { frames: 0, checked: 0, inside: 0, insideLane: 0, overlap: 0, overlapLane: 0 };
 
+  /** physics re-probes allowed this frame (the rest wait a frame: they keep their current detour) */
+  private probeBudget = 0;
+  private probeCap = 10;
   private avoid(w: Walker, target: THREE.Vector3, nx: number, nz: number, tx: number, tz: number, lat: number, cam: THREE.Vector3, dt: number) {
     const phys: any = this.game.physics;
     const dcam = Math.hypot(target.x - cam.x, target.z - cam.z);
@@ -375,7 +379,8 @@ export class Crowd {
         if (Math.abs(lat + w.av + push) < half) { w.avT = w.av + push; w.hold = Math.max(w.hold, 1.0); }
       }
     }
-    if (w.chk <= 0) {
+    if (w.chk <= 0 && this.probeBudget > 0) {
+      this.probeBudget--;
       // re-probe ~4–6×/s near the camera, ~2×/s further out
       w.chk = (dcam < 14 ? 0.16 : 0.42) + (w.seed % 9) * 0.01;
       const at = (a: number) => [target.x + nx * a, target.z + nz * a] as const;
@@ -401,8 +406,8 @@ export class Crowd {
     if (w.stuck > 0) { w.delay += dt; if (w.stuck > 5 && dcam > 16) w.gone = true; }
     w.av += (w.avT - w.av) * Math.min(1, dt * 4);
     this.nearNow.push({ w, x: target.x + nx * w.av, z: target.z + nz * w.av });
-    // metrics
-    if (dcam < 30) {
+    // metrics (debug only: two extra physics queries per walker per frame)
+    if (CROWD_STATS && dcam < 30) {
       this.stats.checked++;
       if (insideStatic(phys, target.x + nx * w.av, y, target.z + nz * w.av, 0.18)) this.stats.inside++;
       if (insideStatic(phys, target.x, y, target.z, 0.18)) this.stats.insideLane++;   // where it would stand without avoidance
@@ -428,6 +433,7 @@ export class Crowd {
     const players = game.players().filter((p) => p.p).map((p) => new THREE.Vector3(p.p[0], p.p[1], p.p[2]));
     const ghosts = game.state.all('ghost').filter((g) => g.p && (g.vis ?? 0) > 0.4).map((g) => new THREE.Vector3(g.p[0], g.p[1], g.p[2]));
     const seen = new Set<string>();
+    this.probeBudget = this.probeCap;
 
     // ---- walkers from schedules
     for (const P of this.paths) {
@@ -670,6 +676,7 @@ export class Crowd {
 }
 
 let RigFrame = 0;
+const CROWD_STATS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('crowdstats');
 
 /**
  * CPU-skin a SkinnedMesh in its current pose into a static geometry in `root`'s local space (positions +

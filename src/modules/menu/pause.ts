@@ -167,7 +167,10 @@ export class PauseMenu {
     };
     const eng: any = game.engine;
     row(TT('ภาษา', 'Language'), opts([{ v: 'th', t: 'ไทย' }, { v: 'en', t: 'English' }], getLang(), (v) => { setLang(v as Lang); this.render(); }));
-    row(TT('คุณภาพภาพ', 'Graphics quality'), opts(QUALITIES.map((q) => ({ v: q.q, t: QTH[q.q] ? TT(QTH[q.q][0], QTH[q.q][1]) : TT(q.th, q.en) })), eng.qualityMode ?? eng.quality, (v) => { eng.setQuality(v); }));
+    // AUTO shows the tier it picked (from the GPU name, stepped down after a sustained frame-rate struggle)
+    const effQ: string = eng.post?.quality ?? '';
+    const autoTag = (t: string, q: string) => (q === 'auto' && effQ ? `${t} · ${QTH[effQ] ? TT(QTH[effQ][0], QTH[effQ][1]) : effQ.toUpperCase()}` : t);
+    row(TT('คุณภาพภาพ', 'Graphics quality'), opts(QUALITIES.map((q) => ({ v: q.q, t: autoTag(QTH[q.q] ? TT(QTH[q.q][0], QTH[q.q][1]) : TT(q.th, q.en), q.q) })), eng.qualityMode ?? eng.quality, (v) => { eng.setQuality(v); }));
     row(TT('ความดังเสียง', 'Volume'), slider(0, 1, 0.05, st.volume, (v) => { st.volume = v; applySettings(st); saveSettings(st); }));
     row(TT('เสียงพากย์', 'Voices'), slider(0, 1, 0.05, x.voice, (v) => { x.voice = v; saveExtra(x); applyExtra(game, x); }));
     row(TT('ความไวเมาส์', 'Mouse sensitivity'), slider(0.2, 2, 0.05, st.sens, (v) => { st.sens = v; applySettings(st); saveSettings(st); }));

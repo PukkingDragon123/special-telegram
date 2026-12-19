@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStatic } from '../../core/merge';
 import type { Game } from '../../game/game';
 import type { Ent } from '../../sim/state';
 import { text3d } from '../../ui3d/text3d';
@@ -299,6 +300,7 @@ export class DisplayColliders {
         def.refresh?.(o, fake, g);
         o.position.set(s.p[0], s.p[1], s.p[2]); o.rotation.y = s.yaw;
         o.traverse((m: any) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        mergeStatic(o);   // display-only copy: bake its parts into one mesh per material
         o.visible = false;
         root.add(o);
         this.statics.push({ obj: o, i });

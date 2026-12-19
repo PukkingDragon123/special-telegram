@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStatic } from '../../core/merge';
 import { registerClothAnchor } from '../cloth/api';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Game } from '../../game/game';
@@ -326,6 +327,9 @@ export function buildCartModel() {
   tubeLight.position.set(0, 1.85, 0.25);
   root.add(tubeLight);
   root.traverse((o: any) => { if (o.isMesh && o !== glassM && o !== flame) { o.castShadow = true; o.receiveShadow = true; } });
+  // bake the static body into one mesh per material (wheels, flame, glass, tube light and towel stay live)
+  for (const o of [glassM, wpivot, tubeL, towelMesh, flame]) o.userData.noMerge = true;
+  mergeStatic(root);
   const contents = new THREE.Group();
   contents.name = 'contents';
   root.add(contents);

@@ -9,13 +9,14 @@ import { G, groups } from '../sim/physics';
 
 const BLOCKERS = groups(G.ALL, G.STATIC | G.VEHICLE);
 const _o = new THREE.Vector3(), _d = new THREE.Vector3();
-let ballR = -1, ball: any = null;
+const balls = new Map<number, any>();
 const ROT = { x: 0, y: 0, z: 0, w: 1 };
 
 /** a body-sized ball at hip/chest height overlaps a static collider or a vehicle */
 export function insideStatic(phys: any, x: number, y: number, z: number, r = 0.22): boolean {
   if (!phys?.world) return false;
-  if (ballR !== r) { ball = new phys.R.Ball(r); ballR = r; }
+  let ball = balls.get(r);
+  if (!ball) balls.set(r, (ball = new phys.R.Ball(r)));
   try {
     const a = phys.world.intersectionWithShape({ x, y: y + 0.95, z }, ROT, ball, undefined, BLOCKERS);
     if (a) return true;

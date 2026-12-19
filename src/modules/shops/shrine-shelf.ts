@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStatic } from '../../core/merge';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { libModel } from '../world/lib';
 import { garlandModel } from '../life/items';
@@ -104,5 +105,6 @@ export function shrineShelf(): THREE.Group {
   // a real braided jasmine garland draped on the front of the altar
   try { const gl = garlandModel(); gl.scale.setScalar(0.6); gl.rotation.x = -1.2; gl.position.set(0.08, 0.09, 0.19); g.add(gl); } catch { /* garland optional */ }
   g.traverse((o: any) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+  mergeStatic(g);   // ~118 little meshes → one per material
   return g;
 }

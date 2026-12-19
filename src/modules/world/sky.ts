@@ -236,9 +236,10 @@ export class Atmosphere {
     const q = game.engine.quality;
     // non-square map: x = across the view, y = along the view (far side of the soi still gets shadows)
     const sq = new URLSearchParams(location.search).has('sqshadow');
-    const ms = sq ? [2048, 2048] : q === 'ultra' ? [4096, 8192] : q === 'high' ? [2048, 4096] : q === 'medium' ? [2048, 3072] : [1024, 1536];
-    this.shadowHalf = q === 'low' ? 24 : 32;
-    this.shadowLen = q === 'low' ? 40 : q === 'medium' ? 62 : 76;
+    // tight, camera-following frustum (texel-snapped in update): a smaller box = fewer casters in the shadow pass
+    const ms = sq ? [2048, 2048] : q === 'ultra' ? [4096, 8192] : q === 'high' ? [2048, 3072] : q === 'medium' ? [1536, 2048] : [1024, 1024];
+    this.shadowHalf = q === 'low' ? 20 : q === 'medium' ? 26 : 32;
+    this.shadowLen = q === 'low' ? 28 : q === 'medium' ? 48 : 68;
     this.sun.shadow.mapSize.set(ms[0], ms[1]);
     const sc = this.sun.shadow.camera;
     sc.left = -this.shadowHalf; sc.right = this.shadowHalf; sc.top = this.shadowLen; sc.bottom = -this.shadowLen;
