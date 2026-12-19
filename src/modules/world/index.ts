@@ -65,12 +65,14 @@ function startPreload(game: Game) {
     const tp = performance.now();
     const worldMan = await Assets.jsonSafe<any>('textures/world/manifest.json', null);
     const size = game.engine.quality === 'low' ? 256 : 512;
-    const atlasSize = game.engine.quality === 'low' ? 2048 : 4096;   // decal / sign / foliage atlases
+    const atlasSize = game.engine.quality === 'low' ? 2048 : 4096;   // sign atlas (readable text)
+    // decal + foliage atlases: 2048 below high (each 4096² atlas is ~85 MB of VRAM with mips)
+    const softAtlas = game.engine.quality === 'high' || game.engine.quality === 'ultra' ? 4096 : 2048;
     const [tex, decals, signs, fol] = await Promise.all([
       loadWorldTextures(size, worldMan).then((r) => { TIMES.texArrays = Math.round(performance.now() - tp); return r; }),
-      loadDecals(worldMan, atlasSize).then((r) => { TIMES.decals = Math.round(performance.now() - tp); return r; }).catch((e) => { console.warn('[world] decals', e); return null; }),
+      loadDecals(worldMan, softAtlas).then((r) => { TIMES.decals = Math.round(performance.now() - tp); return r; }).catch((e) => { console.warn('[world] decals', e); return null; }),
       loadSigns(atlasSize).then((r) => { TIMES.signs = Math.round(performance.now() - tp); return r; }).catch((e) => { console.warn('[world] signs', e); return null; }),
-      loadFoliage(atlasSize).then((r) => { TIMES.foliage = Math.round(performance.now() - tp); return r; }).catch((e) => { console.warn('[world] foliage', e); return null; }),
+      loadFoliage(softAtlas).then((r) => { TIMES.foliage = Math.round(performance.now() - tp); return r; }).catch((e) => { console.warn('[world] foliage', e); return null; }),
     ]);
     return { tex, decals, signs, fol };
   })();
@@ -428,7 +430,7 @@ function frame(game: Game, dt: number) {
       m.castShadow = m.visible && bs.center.distanceTo(_cam) - bs.radius < 52;
     }
     // big chunks fade into the haze: cull what the fog hides completely
-    const fogFar = Math.min(460, 2.2 / Math.max(0.003, S.atmo.fog.density));
+    const fogFar = Math.min(460, 1.9 / Math.max(0.003, S.atmo.fog.density));   // ≥ 97 % fogged
     for (const m of S.bases) {
       const bs = m.geometry.boundingSphere!;
       m.visible = bs.center.distanceTo(_cam) - bs.radius < fogFar;

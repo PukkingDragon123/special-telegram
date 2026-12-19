@@ -623,8 +623,10 @@ function inScene(o: THREE.Object3D) {
 }
 
 /** Per frame (called by PostFX before rendering): resolution uniforms, rescans, visibility sync. */
-export function updateInkHulls(renderH: number, renderW: number) {
+const _hc = new THREE.Vector3(), _hp = new THREE.Vector3();
+export function updateInkHulls(renderH: number, renderW: number, camera?: THREE.Camera) {
   frameN++;
+  if (camera) camera.getWorldPosition(_hc);
   HULL_U.uRes.value.set(Math.max(1, renderW), Math.max(1, renderH));
   HULL_U.uPxScale.value = renderH / 1080;
   // inked realism: character/pet hulls a bit bolder than the world lines (clear figure-ground)
@@ -642,7 +644,15 @@ export function updateInkHulls(renderH: number, renderW: number) {
       // first-person owner (colorWrite off / rig root flagged inkOff), invisible materials → no hull. The FP body
       // folds its torso/head away in its own vertex patch; a hull would not, and would draw the head's
       // silhouette around the camera.
-      h.visible = InkSettings.ink && !t.root.userData.inkOff && !!m && m.colorWrite !== false && m.visible !== false;
+      let vis = InkSettings.ink && !t.root.userData.inkOff && !!m && m.colorWrite !== false && m.visible !== false;
+      // past uMaxDist the shader collapses the hull to zero width (invisible): skip the draw call entirely
+      if (vis && camera) {
+        const bs = src.geometry.boundingSphere;
+        if (bs) _hp.copy(bs.center).applyMatrix4(src.matrixWorld); else _hp.setFromMatrixPosition(src.matrixWorld);
+        const r = bs ? bs.radius * src.matrixWorld.getMaxScaleOnAxis() : 2;
+        if (_hp.distanceTo(_hc) - r > (t.o.maxDist ?? 32)) vis = false;
+      }
+      h.visible = vis;
     }
   }
 }

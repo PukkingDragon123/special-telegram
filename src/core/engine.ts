@@ -183,7 +183,7 @@ export class Engine {
    * `q` may be 'auto' (pick from the GPU, may step down at runtime). Explicit choices are saved.
    */
   setQuality(q: QualityMode, persist = true) {
-    const mode: QualityMode = q === 'auto' ? 'auto' : asQuality(q) ?? 'high';
+    const mode: QualityMode = q === 'auto' ? 'auto' : asQuality(q) ?? 'medium';
     this.qualityMode = mode;
     if (persist) { try { localStorage.setItem(QKEY, mode); } catch {} }
     this.applyQuality(mode === 'auto' ? autoQuality(this.gpu.tier, this.gpu.name) : mode);

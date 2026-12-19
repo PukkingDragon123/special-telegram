@@ -708,7 +708,7 @@ export class PostFX {
     this.syncOutput();
     this.inkPass.enabled = InkSettings.ink;
     INK_ON.value = InkSettings.ink ? 1 : 0;
-    updateInkHulls(this.intH, this.intW);
+    updateInkHulls(this.intH, this.intW, this.camera);
     // The composer's depth texture lives on its FIRST buffer only. AO swaps the buffers, so a DOF pass right
     // after it would sample that depth while writing into the very buffer it is attached to (WebGL "feedback
     // loop" every frame of the casino / cutscene DOF shots, undefined results). DOF shots skip AO for the frame
