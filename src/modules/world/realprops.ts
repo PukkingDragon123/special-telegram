@@ -232,6 +232,18 @@ export function propHeight(id: PropId, fallback: number): number {
 
 // ------------------------------------------------------------------ model loading
 
+const shadowOnly = new Map<number, THREE.Material>();
+/** material for shadow-only proxies: draws nothing in the main pass (depth test NEVER), normal depth in the shadow pass */
+function shadowOnlyMat(side: THREE.Side) {
+  let m = shadowOnly.get(side);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthFunc: THREE.NeverDepth, side });
+    m.userData.noHull = true;
+    shadowOnly.set(side, m);
+  }
+  return m;
+}
+
 export interface ModelPart { geom: THREE.BufferGeometry; mat: THREE.Material; tint: boolean; lod?: THREE.BufferGeometry | null }
 export interface Model { parts: ModelPart[]; box: THREE.Box3; hull: Float32Array; radius: number; tris?: number; lodOk?: boolean }
 
@@ -635,6 +647,18 @@ export class RealProps {
           root.add(im);
           return im;
         });
+        // the near (full-detail) copies cast their shadow through the simplified mesh: a shadow-only proxy that
+        // shares the near instance buffer and never passes the depth test in the main pass (opaque parts only)
+        const p0 = model.parts[0], m0: any = p0.mat;
+        if (def.shadow && p0.lod && p0.lod !== p0.geom && !m0.transparent && !(m0.alphaTest > 0) && !m0.alphaMap) {
+          const px = new THREE.InstancedMesh(p0.lod, shadowOnlyMat(m0.side), n);
+          px.instanceMatrix = matAttr;
+          px.count = 0; px.frustumCulled = false; px.castShadow = true; px.receiveShadow = false;
+          px.name = 'real:' + id + ':shadow'; px.matrixAutoUpdate = false; px.userData.noHull = true;
+          root.add(px);
+          meshes[0].castShadow = false;
+          meshes.push(px);
+        }
         // closer for small things (a stool is a few pixels at 10 m), further for big ones
         lod = { meshes: lmeshes, matAttr: lm, colAttr: lc, near: lodNear * Math.max(0.7, Math.min(2, model.radius / 0.45)) };
       }

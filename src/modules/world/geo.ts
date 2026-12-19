@@ -112,7 +112,7 @@ export function tintOf(t: number | [number, number, number] | undefined): [numbe
 
 export class WB {
   readonly buckets = new Map<string, Buf>();
-  chunk = 64;   // m: bigger chunks = fewer draw calls (the far map is mostly fog anyway)
+  chunk = 48;
   // current material state
   kind: Kind = 'world';
   group: Group = 'base';
